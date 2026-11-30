@@ -429,6 +429,66 @@ public static class HttpResponseMessageAssertions
         return AssertOnBodyAsync(response, root => JsonValueAssertions.HasJsonValueParsableAs<T>(root, path), cancellationToken);
     }
 
+    /// <summary>Asserts the value at <paramref name="path"/> in the response body is a JSON
+    /// string whose text parses as <typeparamref name="T"/> via
+    /// <see cref="IParsable{T}.TryParse(string, IFormatProvider, out T)"/>, and that the parsed value satisfies
+    /// <paramref name="predicate"/>, for example
+    /// <c>HasJsonValueParsableAs&lt;Guid&gt;("cycleGuid", id =&gt; id != Guid.Empty, cancellationToken)</c>. The
+    /// failure says which step failed and shows the value found and, when it parsed, the parsed value.</summary>
+    /// <typeparam name="T">The target type implementing <see cref="IParsable{T}"/>.</typeparam>
+    /// <param name="response">The HTTP response whose body is the JSON document.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>order.id</c>.</param>
+    /// <param name="predicate">A predicate over the parsed value that returns <see langword="true"/> for a
+    /// matching value.</param>
+    /// <param name="cancellationToken">Flows to the response-body read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> or <paramref name="predicate"/> is
+    /// <see langword="null"/>.</exception>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonValueParsableAsMatching)]
+    public static Task<AssertionResult> HasJsonValueParsableAs<T>(
+        this HttpResponseMessage response, string path, Func<T, bool> predicate, CancellationToken cancellationToken = default)
+        where T : IParsable<T>
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(predicate);
+        return AssertOnBodyAsync(response, root => JsonValueAssertions.HasJsonValueParsableAs(root, path, predicate), cancellationToken);
+    }
+
+    /// <summary>Asserts the value at <paramref name="path"/> in the response body is a JSON number of at least
+    /// <paramref name="minimum"/>, compared exactly, by value: no number is rounded to a binary or decimal type
+    /// first. A JSON string, also one that holds digits, is not a number and fails.</summary>
+    /// <param name="response">The HTTP response whose body is the JSON document.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>timings.totalMs</c>.</param>
+    /// <param name="minimum">The smallest value that passes.</param>
+    /// <param name="cancellationToken">Flows to the response-body read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> is <see langword="null"/>.</exception>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonNumberAtLeast)]
+    public static Task<AssertionResult> HasJsonNumberAtLeast(
+        this HttpResponseMessage response, string path, long minimum, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        return AssertOnBodyAsync(response, root => JsonValueAssertions.HasJsonNumberAtLeast(root, path, minimum), cancellationToken);
+    }
+
+    /// <summary>Asserts the value at <paramref name="path"/> in the response body is a JSON number greater than
+    /// <paramref name="exclusiveMinimum"/>, compared exactly, by value. A JSON string, also one that holds digits,
+    /// is not a number and fails.</summary>
+    /// <param name="response">The HTTP response whose body is the JSON document.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>objectCount</c>.</param>
+    /// <param name="exclusiveMinimum">The value the number must be above.</param>
+    /// <param name="cancellationToken">Flows to the response-body read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> is <see langword="null"/>.</exception>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonNumberGreaterThan)]
+    public static Task<AssertionResult> HasJsonNumberGreaterThan(
+        this HttpResponseMessage response, string path, long exclusiveMinimum, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        return AssertOnBodyAsync(
+            response, root => JsonValueAssertions.HasJsonNumberGreaterThan(root, path, exclusiveMinimum), cancellationToken);
+    }
+
     /// <summary>Asserts the response has the expected HTTP status code AND the body
     /// deserializes (via the supplied <paramref name="jsonTypeInfo"/>) to a value structurally
     /// equal to <paramref name="expected"/> under <see cref="object.Equals(object, object)"/>.

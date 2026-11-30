@@ -98,6 +98,27 @@ internal sealed class ConsumerSurfaceSmokeTests
     }
 
     /// <summary>
+    /// Pins that the 0.9.0 entry points resolve cleanly for an external consumer on a <see cref="string"/> and on a
+    /// response: the numeric bounds (<c>HasJsonNumberAtLeast</c>, <c>HasJsonNumberGreaterThan</c>) with an
+    /// <see cref="int"/> literal, and <c>HasJsonValueParsableAs&lt;T&gt;</c> with a predicate.
+    /// </summary>
+    [Test]
+    public async Task NumberBoundsAndParsedPredicateResolveAndPassAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const string status = """{"cycleGuid":"550e8400-e29b-41d4-a716-446655440000","totalMs":12.5,"objectCount":3}""";
+        using var response = new HttpResponseMessage
+        {
+            Content = new StringContent(status, Encoding.UTF8, "application/json"),
+        };
+
+        await Assert.That(status).HasJsonNumberAtLeast("totalMs", 0);
+        await Assert.That(status).HasJsonValueParsableAs<System.Guid>("cycleGuid", static id => id != System.Guid.Empty);
+        await Assert.That(response).HasJsonNumberGreaterThan("objectCount", 0, ct);
+        await Assert.That(response).HasJsonValueParsableAs<System.Guid>("cycleGuid", static id => id != System.Guid.Empty, ct);
+    }
+
+    /// <summary>
     /// Pins the README's "the list includes these elements, among others" pattern (v0.6.2) for an external consumer:
     /// <c>ContainsJson</c> with <c>IgnoreArrayOrder()</c> on a response that lists more entries, in another order.
     /// </summary>

@@ -31,6 +31,8 @@ Property existence, value-at-path, value-predicate, value-one-of, value-parsable
 | `HasJsonValueOneOf(string path, string[]\|double[]\|int[]\|uint[]\|long[]\|ulong[] candidates)` | Asserts the value at `path` is one of the given values. The integer overloads match a number or a string that holds a JSON integer literal. |
 | `HasJsonValueMatching(string path, Func<JsonElement, bool> predicate)` | Asserts the value at `path` satisfies the predicate; with `[*]`, on every element. |
 | `HasJsonValueParsableAs<T>(string path)` *where T : IParsable&lt;T&gt;* | Asserts the value at `path` is a JSON string parseable as `T` (for example `Guid`, `DateTimeOffset`, `TimeSpan`). |
+| `HasJsonValueParsableAs<T>(string path, Func<T, bool> predicate)` *(v0.9.0+)* | Asserts the value at `path` parses as `T` and the parsed value satisfies the predicate, for example a `Guid` that is not empty; the failure shows the value found and the parsed value. |
+| `HasJsonNumberAtLeast(string path, long minimum)` / `HasJsonNumberGreaterThan(string path, long exclusiveMinimum)` *(v0.9.0+)* | Asserts the value at `path` is a JSON number of at least / greater than the bound, compared exactly by value; the failure shows the value found. |
 | `HasJsonValueKind(string path, JsonValueKind kind)` | Asserts the value at `path` is of the given kind. |
 | `HasJsonBoolean(string path)` | Asserts the value at `path` is a JSON boolean (either `true` or `false`). |
 | `HasNonEmptyJsonString(string path)` | Asserts the value at `path` is a non-empty JSON string. |
@@ -179,6 +181,8 @@ public async Task ResponseBodyHasExpectedShape(CancellationToken ct)
     await Assert.That(json).HasJsonProperty("items[0].name");
     await Assert.That(json).HasJsonValueOneOf("status", ["Healthy", "Degraded", "Unhealthy"]);
     await Assert.That(json).HasJsonValueParsableAs<Guid>("user.id");
+    await Assert.That(json).HasJsonValueParsableAs<Guid>("user.id", id => id != Guid.Empty);
+    await Assert.That(json).HasJsonNumberAtLeast("user.age", 18);
 }
 ```
 
@@ -236,6 +240,22 @@ but resolved as far as 'user', which has no property 'email'
 at Assert.That(Json).HasJsonProperty("user.email")
 ```
 
+### Numeric bounds
+
+`HasJsonNumberAtLeast(path, minimum)` and `HasJsonNumberGreaterThan(path, exclusiveMinimum)` *(v0.9.0+)* replace a predicate such as `HasJsonValueMatching("totalMs", e => e.GetInt64() >= 0)`, whose failure says only that the predicate failed, often with a `.Because(...)` that repeats it. The failure of a bound names the bound and the value found:
+
+```text
+Expected to have a JSON number of at least 0 at path 'totalMs'
+but found -3
+
+at Assert.That(timings).HasJsonNumberAtLeast("totalMs", 0)
+```
+
+- **The bound is a `long`,** so an `int` literal such as `0` binds without a cast. For a fractional bound, use `HasJsonValueMatching`.
+- **The comparison is exact, by value.** No number is rounded to a `double` or a `decimal` first, so a fraction (`-0.5` is below `0`), an integer beyond 2^53 (`9007199254740993` is greater than `9007199254740992`) and a literal beyond `double` range (`1e400`) each compare as written, and `1.0`, `10e-1` and `1` are equal.
+- **Only a JSON number passes.** A JSON string fails, also one that holds digits (`found "12", which is not a JSON number`); for a string-encoded integer, read it with `GetJsonValue<long>` and compare it with TUnit's `IsGreaterThanOrEqualTo`.
+- **One location:** a `[*]` path throws `ArgumentException`, as for the other single-location assertions. To bound every element, use `HasJsonValueMatching("items[*].ms", ...)`.
+
 ## Path syntax
 
 A path is a sequence of dot-separated property names and zero-based bracket indices, navigated from the asserted element (or, for the `string` overload, from the parsed document's root):
@@ -265,7 +285,8 @@ The full entry-point catalog is in the Status table at the top of this file. The
 - `HasJsonValue(path, expected)` (`string` / `bool` / `double` overloads, plus `int` / `uint` / `long` / `ulong` integer overloads that match a number or a string that holds a JSON integer literal)
 - `HasJsonValueOneOf(path, candidates[])` (`string[]` / `double[]` / `int[]` / `uint[]` / `long[]` / `ulong[]` overloads)
 - `HasJsonValueMatching(path, predicate)`
-- `HasJsonValueParsableAs<T>(path)` *(where T : IParsable&lt;T&gt;)*
+- `HasJsonValueParsableAs<T>(path)` *(where T : IParsable&lt;T&gt;)*; `HasJsonValueParsableAs<T>(path, predicate)` *(v0.9.0+)* also checks the parsed value
+- `HasJsonNumberAtLeast(path, minimum)` / `HasJsonNumberGreaterThan(path, exclusiveMinimum)` *(v0.9.0+)*: a lower bound on a JSON number, compared exactly (see [Numeric bounds](#numeric-bounds))
 - `HasJsonValueKind(path, kind)` / `HasJsonBoolean(path)` / `HasNonEmptyJsonString(path)`
 - `HasJsonArrayLength(path, length)` / `HasNonEmptyJsonArray(path)` / `HasEmptyJsonArray(path)`
 
@@ -307,7 +328,7 @@ The full entry-point catalog is in the Status table at the top of this file. The
 
 ## Failure diagnostics
 
-Every failure has three parts: the expectation, what was found instead (after `but`), and the call. A path that does not resolve says where navigation stopped and why; the other failures (value, shape, equivalence, subset, HTTP, ProblemDetails, AOT-context) say what differed. Names are in single quotes and values are JSON literals, and a value the expectation cannot show (the `double` or `bool` you passed, the one-of candidates) follows in parentheses. After `but`, a name or path in single quotes shows a backslash, a carriage return and a line feed as `\\`, `\r` and `\n`, and the text a message quotes as found (an exception message, a response body, a deserialized value) shows a carriage return and a line feed as `\r` and `\n`, so a value with a line break cannot break the line structure of what was found; a text cut at its length limit never cuts a surrogate pair in two. The expectation line is TUnit's: it shows the arguments as you passed them, so a path or an expected string with a line break shows that line break there. The texts below are copied from the package's full-message tests, which run each one under the invariant culture, `nl-NL` and `tr-TR`. Numbers the package renders use the invariant culture. Two parts follow the current culture: what TUnit prints into the expectation line itself (a negative integer in `HasJsonValue`, the expected value of `HasJsonResponse`), and the value `HasJsonResponse` deserialized, which is printed with its own `ToString` (a `decimal` reads `2,5` under `nl-NL`).
+Every failure has three parts: the expectation, what was found instead (after `but`), and the call. A path that does not resolve says where navigation stopped and why; the other failures (value, shape, equivalence, subset, HTTP, ProblemDetails, AOT-context) say what differed. Names are in single quotes and values are JSON literals, and a value the expectation cannot show (the `double` or `bool` you passed, the one-of candidates) follows in parentheses. After `but`, a name or path in single quotes shows a backslash, a carriage return and a line feed as `\\`, `\r` and `\n`, and the text a message quotes as found (an exception message, a response body, a deserialized value) shows a carriage return and a line feed as `\r` and `\n`, so a value with a line break cannot break the line structure of what was found; a text cut at its length limit never cuts a surrogate pair in two. The expectation line is TUnit's: it shows the arguments as you passed them, so a path or an expected string with a line break shows that line break there. The texts below are copied from the package's full-message tests, which run each one under the invariant culture, `nl-NL` and `tr-TR`. Numbers the package renders use the invariant culture, and so does the parsed value that `HasJsonValueParsableAs<T>(path, predicate)` shows: a date or a time in the round-trip format (`2020-01-02T03:04:05.0000000+00:00`), a string as a JSON string literal. Two parts follow the current culture: what TUnit prints into the expectation line itself (a negative integer in `HasJsonValue`, a negative bound in `HasJsonNumberAtLeast` and `HasJsonNumberGreaterThan`, the expected value of `HasJsonResponse`), and the value `HasJsonResponse` deserialized, which is printed with its own `ToString` (a `decimal` reads `2,5` under `nl-NL`).
 
 **Path-resolution failure:**
 
@@ -345,6 +366,15 @@ Expected to have the given JSON number at path 'user.age'
 but found 31 (expected 30.5)
 
 at Assert.That(Json).HasJsonValue("user.age", 30.5)
+```
+
+**Parsed-value failure** (`HasJsonValueParsableAs<T>` with a predicate shows the value found and, when it parsed, the parsed value; a value that does not parse says so instead):
+
+```text
+Expected to have a JSON string parseable as the given type and matching the predicate at path 'cycleGuid'
+but found "00000000-0000-0000-0000-000000000000", parsed as Guid 00000000-0000-0000-0000-000000000000, which does not match the predicate
+
+at Assert.That(cycle).HasJsonValueParsableAs("cycleGuid", static g => g != Guid.Empty)
 ```
 
 **Malformed-body failure** (the JSON `string` or HTTP response body wasn't valid JSON):
@@ -686,7 +716,7 @@ The 1.0 milestone signals API stability.
 
 The next increments, each as a reviewed pull request:
 
-- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; several paths at once (`HasJsonProperties`) and every value of a list (`GetJsonValues<T>`) in 0.7.0. Further increments are demand-driven.
+- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; several paths at once (`HasJsonProperties`) and every value of a list (`GetJsonValues<T>`) in 0.7.0; numeric bounds (`HasJsonNumberAtLeast`, `HasJsonNumberGreaterThan`) and a predicate on a parsed value (`HasJsonValueParsableAs<T>(path, predicate)`) in 0.9.0. Further increments are demand-driven.
 
 ### Out of scope
 

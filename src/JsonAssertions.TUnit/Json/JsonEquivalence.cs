@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 using System.Text.Json;
 
@@ -476,51 +475,7 @@ public static class JsonEquivalence
     private static bool NumbersEqual(JsonElement a, JsonElement b)
         => a.TryGetInt64(out var left) && b.TryGetInt64(out var right)
             ? left == right
-            : NormalizedNumber.From(a.GetRawText()) == NormalizedNumber.From(b.GetRawText());
-
-    /// <summary>
-    /// A JSON number literal in normalized form: the sign, the significant digits with no leading or trailing zero, and
-    /// the exponent of the last of them. Two literals denote the same value exactly when their normalized forms are
-    /// equal; zero has one form (positive, no digits). The form is built from the literal's text with no arithmetic on
-    /// the significand and no power of ten: the significand costs time linear in its length, and only the exponent is
-    /// parsed as a number, so a hostile literal (a long run of zeros, a huge exponent) cannot hang the comparison.
-    /// </summary>
-    /// <param name="Negative">Whether the value is below zero.</param>
-    /// <param name="Digits">The significant digits.</param>
-    /// <param name="Exponent">The power of ten of the last significant digit.</param>
-    private readonly record struct NormalizedNumber(bool Negative, string Digits, BigInteger Exponent)
-    {
-        /// <summary>Normalizes <paramref name="literal"/>, a valid JSON number literal.</summary>
-        /// <param name="literal">The literal, as <see cref="JsonElement.GetRawText"/> returns it.</param>
-        /// <returns>The normalized form.</returns>
-        public static NormalizedNumber From(string literal)
-        {
-            var text = literal.AsSpan();
-            var negative = text[0] is '-';
-            if (negative)
-            {
-                text = text[1..];
-            }
-
-            var exponentAt = text.IndexOfAny('e', 'E');
-            var exponent = exponentAt < 0
-                ? BigInteger.Zero
-                : BigInteger.Parse(text[(exponentAt + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-            var mantissa = exponentAt < 0 ? text : text[..exponentAt];
-            var dot = mantissa.IndexOf('.');
-            var digits = dot < 0 ? mantissa.ToString() : string.Concat(mantissa[..dot], mantissa[(dot + 1)..]);
-            if (dot >= 0)
-            {
-                exponent -= mantissa.Length - dot - 1;
-            }
-
-            var significant = digits.AsSpan().TrimStart('0');
-            var trimmed = significant.TrimEnd('0');
-            return trimmed.IsEmpty
-                ? new NormalizedNumber(Negative: false, string.Empty, BigInteger.Zero)
-                : new NormalizedNumber(negative, trimmed.ToString(), exponent + (significant.Length - trimmed.Length));
-        }
-    }
+            : JsonNumberValue.From(a.GetRawText()) == JsonNumberValue.From(b.GetRawText());
 
     private static bool IsBoolean(JsonValueKind kind) => kind is JsonValueKind.True or JsonValueKind.False;
 

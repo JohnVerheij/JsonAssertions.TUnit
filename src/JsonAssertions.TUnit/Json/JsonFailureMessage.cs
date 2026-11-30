@@ -235,6 +235,31 @@ public static class JsonFailureMessage
     internal static string ValueNotParsed(JsonElement element, string typeName)
         => "found " + RenderElement(element) + ", which does not parse as " + typeName;
 
+    /// <summary>Describes a found value that parses as the requested type but fails the caller's predicate, with the
+    /// parsed value, such as <c>found "2020-01-01", parsed as DateOnly 2020-01-01, which does not match the
+    /// predicate</c>.</summary>
+    /// <typeparam name="T">The requested type, whose name the description gives.</typeparam>
+    /// <param name="element">The found value.</param>
+    /// <param name="parsed">The parsed value.</param>
+    /// <returns>The description.</returns>
+    internal static string ParsedValueRejected<T>(JsonElement element, T parsed)
+        => "found " + RenderElement(element) + ", parsed as " + typeof(T).Name + " " + RenderParsed(parsed)
+            + ", which does not match the predicate";
+
+    /// <summary>Describes a found value that is not a JSON string, such as
+    /// <c>found 42, which is not a JSON string</c>.</summary>
+    /// <param name="element">The found value.</param>
+    /// <returns>The description.</returns>
+    internal static string NotAString(JsonElement element)
+        => "found " + RenderElement(element) + ", which is not a JSON string";
+
+    /// <summary>Describes a found value that is not a JSON number, such as
+    /// <c>found "12", which is not a JSON number</c>.</summary>
+    /// <param name="element">The found value.</param>
+    /// <returns>The description.</returns>
+    internal static string NotANumber(JsonElement element)
+        => "found " + RenderElement(element) + ", which is not a JSON number";
+
     /// <summary>Describes in one line where a failed resolution stopped and why, such as
     /// <c>resolved as far as 'user', which has no property 'email'</c>.</summary>
     /// <param name="resolution">A failed resolution from <see cref="JsonPath"/>.</param>
@@ -537,9 +562,7 @@ public static class JsonFailureMessage
     /// <summary>Escapes CR and LF, and the backslash when <paramref name="escapeBackslash"/> is set.</summary>
     private static string EscapeLineBreaks(string text, bool escapeBackslash)
     {
-        var needsEscape = text.AsSpan().IndexOfAny('\r', '\n') >= 0
-            || (escapeBackslash && text.Contains('\\', StringComparison.Ordinal));
-        if (!needsEscape)
+        if (!NeedsEscape(text, escapeBackslash))
         {
             return text;
         }
@@ -558,6 +581,15 @@ public static class JsonFailureMessage
 
         return sb.ToString();
     }
+
+    /// <summary>Tells whether <paramref name="text"/> holds a character that <see cref="EscapeLineBreaks"/> escapes, so
+    /// a text without one is returned as is.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="escapeBackslash">Whether the backslash is escaped too.</param>
+    /// <returns><see langword="true"/> when the text needs escaping.</returns>
+    private static bool NeedsEscape(string text, bool escapeBackslash)
+        => text.AsSpan().IndexOfAny('\r', '\n') >= 0
+            || (escapeBackslash && text.Contains('\\', StringComparison.Ordinal));
 
     /// <summary>Appends one difference: its location and category, then the expected and the actual side, each on
     /// its own line with <paramref name="indent"/>. An unmatched array element has no actual side: the category
@@ -670,6 +702,24 @@ public static class JsonFailureMessage
     /// renders as the word null.</summary>
     private static string RenderObject(object? value)
         => value is null ? "null" : Excerpt(string.Concat(value));
+
+    /// <summary>Renders a value parsed from a JSON string: a string as a JSON string literal, so an empty text and a
+    /// text that reads "null" stay visible; a date or a time in the round-trip format (<c>O</c>), so it shows the fraction
+    /// and the offset or kind and reads the same in every culture; another <see cref="IFormattable"/> value in the
+    /// invariant culture; and any other value with its own <see cref="object.ToString"/>. A <see langword="null"/>
+    /// value renders as the word null; the text is put on one line and capped.</summary>
+    /// <typeparam name="T">The parsed type.</typeparam>
+    /// <param name="parsed">The parsed value.</param>
+    /// <returns>The text.</returns>
+    private static string RenderParsed<T>(T parsed) => parsed switch
+    {
+        null => "null",
+        string text => Quote(Truncate(text)),
+        (DateTime or DateTimeOffset or DateOnly or TimeOnly) and IFormattable dateOrTime
+            => dateOrTime.ToString("O", CultureInfo.InvariantCulture),
+        IFormattable formattable => Excerpt(Truncate(formattable.ToString(format: null, CultureInfo.InvariantCulture))),
+        _ => Excerpt(Truncate(string.Concat(parsed))),
+    };
 
     /// <summary>Caps a response-body string so a large payload cannot bloat the message, and puts it on one line.</summary>
     private static string TruncateBody(string body)
