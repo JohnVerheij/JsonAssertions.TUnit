@@ -41,6 +41,17 @@ internal static class Expectations
     /// <summary>The expectation of <c>HasJsonValueParsableAs</c>; the failure names the type.</summary>
     internal const string HasJsonValueParsableAs = "to have a JSON string parseable as the given type at path '{path}'";
 
+    /// <summary>The expectation of <c>HasJsonValueParsableAs</c> with a predicate; the failure names the type and
+    /// shows the parsed value.</summary>
+    internal const string HasJsonValueParsableAsMatching =
+        "to have a JSON string parseable as the given type and matching the predicate at path '{path}'";
+
+    /// <summary>The expectation of <c>HasJsonNumberAtLeast</c>.</summary>
+    internal const string HasJsonNumberAtLeast = "to have a JSON number of at least {minimum} at path '{path}'";
+
+    /// <summary>The expectation of <c>HasJsonNumberGreaterThan</c>.</summary>
+    internal const string HasJsonNumberGreaterThan = "to have a JSON number greater than {exclusiveMinimum} at path '{path}'";
+
     /// <summary>The expectation of <c>HasJsonValueKind</c>.</summary>
     internal const string HasJsonValueKind = "to have a JSON value of kind {expectedKind} at path '{path}'";
 

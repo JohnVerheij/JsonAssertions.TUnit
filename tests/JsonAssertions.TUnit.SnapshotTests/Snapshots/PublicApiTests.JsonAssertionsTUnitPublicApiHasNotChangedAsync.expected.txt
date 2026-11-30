@@ -153,6 +153,10 @@ namespace JsonAssertions.TUnit
         public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonArrayLength(this System.Net.Http.HttpResponseMessage response, string path, int expectedLength, System.Threading.CancellationToken cancellationToken = default) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON boolean at path \'{path}\'")]
         public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonBoolean(this System.Net.Http.HttpResponseMessage response, string path, System.Threading.CancellationToken cancellationToken = default) { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON number of at least {minimum} at path \'{path}\'")]
+        public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonNumberAtLeast(this System.Net.Http.HttpResponseMessage response, string path, long minimum, System.Threading.CancellationToken cancellationToken = default) { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON number greater than {exclusiveMinimum} at path \'{path}\'")]
+        public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonNumberGreaterThan(this System.Net.Http.HttpResponseMessage response, string path, long exclusiveMinimum, System.Threading.CancellationToken cancellationToken = default) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON property at each of the given paths")]
         public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonProperties(this System.Net.Http.HttpResponseMessage response, string[] paths, System.Threading.CancellationToken cancellationToken = default) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON property at path \'{path}\'")]
@@ -191,6 +195,10 @@ namespace JsonAssertions.TUnit
         public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonValueOneOf(this System.Net.Http.HttpResponseMessage response, string path, ulong[] candidates, System.Threading.CancellationToken cancellationToken = default) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON string parseable as the given type at path \'{path}\'")]
         public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonValueParsableAs<T>(this System.Net.Http.HttpResponseMessage response, string path, System.Threading.CancellationToken cancellationToken = default)
+            where T : System.IParsable<T> { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON string parseable as the given type and matching the predicate at p" +
+            "ath \'{path}\'")]
+        public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasJsonValueParsableAs<T>(this System.Net.Http.HttpResponseMessage response, string path, System.Func<T, bool> predicate, System.Threading.CancellationToken cancellationToken = default)
             where T : System.IParsable<T> { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a non-empty JSON array at path \'{path}\'")]
         public static System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> HasNonEmptyJsonArray(this System.Net.Http.HttpResponseMessage response, string path, System.Threading.CancellationToken cancellationToken = default) { }
@@ -283,6 +291,14 @@ namespace JsonAssertions.TUnit
     }
     public static class JsonValueAssertions
     {
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON number of at least {minimum} at path \'{path}\'")]
+        public static TUnit.Assertions.Core.AssertionResult HasJsonNumberAtLeast(this System.Text.Json.JsonElement element, string path, long minimum) { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON number of at least {minimum} at path \'{path}\'")]
+        public static TUnit.Assertions.Core.AssertionResult HasJsonNumberAtLeast(this string json, string path, long minimum) { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON number greater than {exclusiveMinimum} at path \'{path}\'")]
+        public static TUnit.Assertions.Core.AssertionResult HasJsonNumberGreaterThan(this System.Text.Json.JsonElement element, string path, long exclusiveMinimum) { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON number greater than {exclusiveMinimum} at path \'{path}\'")]
+        public static TUnit.Assertions.Core.AssertionResult HasJsonNumberGreaterThan(this string json, string path, long exclusiveMinimum) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have the given JSON boolean at path \'{path}\'")]
         public static TUnit.Assertions.Core.AssertionResult HasJsonValue(this System.Text.Json.JsonElement element, string path, bool expected) { }
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have the given JSON number at path \'{path}\'")]
@@ -345,6 +361,14 @@ namespace JsonAssertions.TUnit
         [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON string parseable as the given type at path \'{path}\'")]
         public static TUnit.Assertions.Core.AssertionResult HasJsonValueParsableAs<T>(this string json, string path)
             where T : System.IParsable<T> { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON string parseable as the given type and matching the predicate at p" +
+            "ath \'{path}\'")]
+        public static TUnit.Assertions.Core.AssertionResult HasJsonValueParsableAs<T>(this System.Text.Json.JsonElement element, string path, System.Func<T, bool> predicate)
+            where T : System.IParsable<T> { }
+        [TUnit.Assertions.Attributes.GenerateAssertion(ExpectationMessage="to have a JSON string parseable as the given type and matching the predicate at p" +
+            "ath \'{path}\'")]
+        public static TUnit.Assertions.Core.AssertionResult HasJsonValueParsableAs<T>(this string json, string path, System.Func<T, bool> predicate)
+            where T : System.IParsable<T> { }
     }
 }
 namespace TUnit.Assertions.Extensions
@@ -368,6 +392,12 @@ namespace TUnit.Assertions.Extensions
             where TActual : System.Net.Http.HttpResponseMessage { }
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
         public static TUnit.Assertions.Extensions.HttpResponseMessage_HasJsonBoolean_String_CancellationToken_Assertion HasJsonBoolean<TActual>(this TUnit.Assertions.Core.IAssertionSource<TActual> source, string path, System.Threading.CancellationToken cancellationToken = default, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("cancellationToken")] string? cancellationTokenExpression = null)
+            where TActual : System.Net.Http.HttpResponseMessage { }
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+        public static TUnit.Assertions.Extensions.HttpResponseMessage_HasJsonNumberAtLeast_String_Long_CancellationToken_Assertion HasJsonNumberAtLeast<TActual>(this TUnit.Assertions.Core.IAssertionSource<TActual> source, string path, long minimum, System.Threading.CancellationToken cancellationToken = default, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("minimum")] string? minimumExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("cancellationToken")] string? cancellationTokenExpression = null)
+            where TActual : System.Net.Http.HttpResponseMessage { }
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+        public static TUnit.Assertions.Extensions.HttpResponseMessage_HasJsonNumberGreaterThan_String_Long_CancellationToken_Assertion HasJsonNumberGreaterThan<TActual>(this TUnit.Assertions.Core.IAssertionSource<TActual> source, string path, long exclusiveMinimum, System.Threading.CancellationToken cancellationToken = default, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("exclusiveMinimum")] string? exclusiveMinimumExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("cancellationToken")] string? cancellationTokenExpression = null)
             where TActual : System.Net.Http.HttpResponseMessage { }
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
         public static TUnit.Assertions.Extensions.HttpResponseMessage_HasJsonProperties_StringArray_CancellationToken_Assertion HasJsonProperties<TActual>(this TUnit.Assertions.Core.IAssertionSource<TActual> source, string[] paths, System.Threading.CancellationToken cancellationToken = default, [System.Runtime.CompilerServices.CallerArgumentExpression("paths")] string? pathsExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("cancellationToken")] string? cancellationTokenExpression = null)
@@ -426,6 +456,9 @@ namespace TUnit.Assertions.Extensions
         public static TUnit.Assertions.Extensions.HttpResponseMessage_HasJsonValueParsableAs_String_CancellationToken_Assertion<T> HasJsonValueParsableAs<T>(this TUnit.Assertions.Core.IAssertionSource<System.Net.Http.HttpResponseMessage> source, string path, System.Threading.CancellationToken cancellationToken = default, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("cancellationToken")] string? cancellationTokenExpression = null)
             where T : System.IParsable<T> { }
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+        public static TUnit.Assertions.Extensions.HttpResponseMessage_HasJsonValueParsableAs_String_FuncTBool_CancellationToken_Assertion<T> HasJsonValueParsableAs<T>(this TUnit.Assertions.Core.IAssertionSource<System.Net.Http.HttpResponseMessage> source, string path, System.Func<T, bool> predicate, System.Threading.CancellationToken cancellationToken = default, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("predicate")] string? predicateExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("cancellationToken")] string? cancellationTokenExpression = null)
+            where T : System.IParsable<T> { }
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
         public static TUnit.Assertions.Extensions.HttpResponseMessage_HasNonEmptyJsonArray_String_CancellationToken_Assertion HasNonEmptyJsonArray<TActual>(this TUnit.Assertions.Core.IAssertionSource<TActual> source, string path, System.Threading.CancellationToken cancellationToken = default, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("cancellationToken")] string? cancellationTokenExpression = null)
             where TActual : System.Net.Http.HttpResponseMessage { }
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
@@ -471,6 +504,18 @@ namespace TUnit.Assertions.Extensions
     public sealed class HttpResponseMessage_HasJsonBoolean_String_CancellationToken_Assertion : TUnit.Assertions.Core.Assertion<System.Net.Http.HttpResponseMessage>
     {
         public HttpResponseMessage_HasJsonBoolean_String_CancellationToken_Assertion(TUnit.Assertions.Core.AssertionContext<System.Net.Http.HttpResponseMessage> context, string path, System.Threading.CancellationToken cancellationToken) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Net.Http.HttpResponseMessage> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    public sealed class HttpResponseMessage_HasJsonNumberAtLeast_String_Long_CancellationToken_Assertion : TUnit.Assertions.Core.Assertion<System.Net.Http.HttpResponseMessage>
+    {
+        public HttpResponseMessage_HasJsonNumberAtLeast_String_Long_CancellationToken_Assertion(TUnit.Assertions.Core.AssertionContext<System.Net.Http.HttpResponseMessage> context, string path, long minimum, System.Threading.CancellationToken cancellationToken) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Net.Http.HttpResponseMessage> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    public sealed class HttpResponseMessage_HasJsonNumberGreaterThan_String_Long_CancellationToken_Assertion : TUnit.Assertions.Core.Assertion<System.Net.Http.HttpResponseMessage>
+    {
+        public HttpResponseMessage_HasJsonNumberGreaterThan_String_Long_CancellationToken_Assertion(TUnit.Assertions.Core.AssertionContext<System.Net.Http.HttpResponseMessage> context, string path, long exclusiveMinimum, System.Threading.CancellationToken cancellationToken) { }
         protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Net.Http.HttpResponseMessage> metadata) { }
         protected override string GetExpectation() { }
     }
@@ -546,6 +591,14 @@ namespace TUnit.Assertions.Extensions
         where T : System.IParsable<T>
     {
         public HttpResponseMessage_HasJsonValueParsableAs_String_CancellationToken_Assertion(TUnit.Assertions.Core.AssertionContext<System.Net.Http.HttpResponseMessage> context, string path, System.Threading.CancellationToken cancellationToken) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Net.Http.HttpResponseMessage> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+    public sealed class HttpResponseMessage_HasJsonValueParsableAs_String_FuncTBool_CancellationToken_Assertion<T> : TUnit.Assertions.Core.Assertion<System.Net.Http.HttpResponseMessage>
+        where T : System.IParsable<T>
+    {
+        public HttpResponseMessage_HasJsonValueParsableAs_String_FuncTBool_CancellationToken_Assertion(TUnit.Assertions.Core.AssertionContext<System.Net.Http.HttpResponseMessage> context, string path, System.Func<T, bool> predicate, System.Threading.CancellationToken cancellationToken) { }
         protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Net.Http.HttpResponseMessage> metadata) { }
         protected override string GetExpectation() { }
     }
@@ -658,6 +711,18 @@ namespace TUnit.Assertions.Extensions
         protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Text.Json.JsonElement> metadata) { }
         protected override string GetExpectation() { }
     }
+    public sealed class JsonElement_HasJsonNumberAtLeast_String_Long_Assertion : TUnit.Assertions.Core.Assertion<System.Text.Json.JsonElement>
+    {
+        public JsonElement_HasJsonNumberAtLeast_String_Long_Assertion(TUnit.Assertions.Core.AssertionContext<System.Text.Json.JsonElement> context, string path, long minimum) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Text.Json.JsonElement> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    public sealed class JsonElement_HasJsonNumberGreaterThan_String_Long_Assertion : TUnit.Assertions.Core.Assertion<System.Text.Json.JsonElement>
+    {
+        public JsonElement_HasJsonNumberGreaterThan_String_Long_Assertion(TUnit.Assertions.Core.AssertionContext<System.Text.Json.JsonElement> context, string path, long exclusiveMinimum) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Text.Json.JsonElement> metadata) { }
+        protected override string GetExpectation() { }
+    }
     public sealed class JsonElement_HasJsonProperties_StringArray_Assertion : TUnit.Assertions.Core.Assertion<System.Text.Json.JsonElement>
     {
         public JsonElement_HasJsonProperties_StringArray_Assertion(TUnit.Assertions.Core.AssertionContext<System.Text.Json.JsonElement> context, string[] paths) { }
@@ -723,6 +788,14 @@ namespace TUnit.Assertions.Extensions
         where T : System.IParsable<T>
     {
         public JsonElement_HasJsonValueParsableAs_String_Assertion(TUnit.Assertions.Core.AssertionContext<System.Text.Json.JsonElement> context, string path) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Text.Json.JsonElement> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+    public sealed class JsonElement_HasJsonValueParsableAs_String_FuncTBool_Assertion<T> : TUnit.Assertions.Core.Assertion<System.Text.Json.JsonElement>
+        where T : System.IParsable<T>
+    {
+        public JsonElement_HasJsonValueParsableAs_String_FuncTBool_Assertion(TUnit.Assertions.Core.AssertionContext<System.Text.Json.JsonElement> context, string path, System.Func<T, bool> predicate) { }
         protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<System.Text.Json.JsonElement> metadata) { }
         protected override string GetExpectation() { }
     }
@@ -830,6 +903,10 @@ namespace TUnit.Assertions.Extensions
     }
     public static class JsonValueAssertions
     {
+        public static TUnit.Assertions.Extensions.JsonElement_HasJsonNumberAtLeast_String_Long_Assertion HasJsonNumberAtLeast(this TUnit.Assertions.Core.IAssertionSource<System.Text.Json.JsonElement> source, string path, long minimum, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("minimum")] string? minimumExpression = null) { }
+        public static TUnit.Assertions.Extensions.String_HasJsonNumberAtLeast_String_Long_Assertion HasJsonNumberAtLeast(this TUnit.Assertions.Core.IAssertionSource<string> source, string path, long minimum, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("minimum")] string? minimumExpression = null) { }
+        public static TUnit.Assertions.Extensions.JsonElement_HasJsonNumberGreaterThan_String_Long_Assertion HasJsonNumberGreaterThan(this TUnit.Assertions.Core.IAssertionSource<System.Text.Json.JsonElement> source, string path, long exclusiveMinimum, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("exclusiveMinimum")] string? exclusiveMinimumExpression = null) { }
+        public static TUnit.Assertions.Extensions.String_HasJsonNumberGreaterThan_String_Long_Assertion HasJsonNumberGreaterThan(this TUnit.Assertions.Core.IAssertionSource<string> source, string path, long exclusiveMinimum, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("exclusiveMinimum")] string? exclusiveMinimumExpression = null) { }
         public static TUnit.Assertions.Extensions.JsonElement_HasJsonValue_String_Bool_Assertion HasJsonValue(this TUnit.Assertions.Core.IAssertionSource<System.Text.Json.JsonElement> source, string path, bool expected, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("expected")] string? expectedExpression = null) { }
         public static TUnit.Assertions.Extensions.JsonElement_HasJsonValue_String_Double_Assertion HasJsonValue(this TUnit.Assertions.Core.IAssertionSource<System.Text.Json.JsonElement> source, string path, double expected, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("expected")] string? expectedExpression = null) { }
         public static TUnit.Assertions.Extensions.JsonElement_HasJsonValue_String_Int_Assertion HasJsonValue(this TUnit.Assertions.Core.IAssertionSource<System.Text.Json.JsonElement> source, string path, int expected, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("expected")] string? expectedExpression = null) { }
@@ -863,6 +940,12 @@ namespace TUnit.Assertions.Extensions
             where T : System.IParsable<T> { }
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
         public static TUnit.Assertions.Extensions.String_HasJsonValueParsableAs_String_Assertion<T> HasJsonValueParsableAs<T>(this TUnit.Assertions.Core.IAssertionSource<string> source, string path, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null)
+            where T : System.IParsable<T> { }
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+        public static TUnit.Assertions.Extensions.JsonElement_HasJsonValueParsableAs_String_FuncTBool_Assertion<T> HasJsonValueParsableAs<T>(this TUnit.Assertions.Core.IAssertionSource<System.Text.Json.JsonElement> source, string path, System.Func<T, bool> predicate, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("predicate")] string? predicateExpression = null)
+            where T : System.IParsable<T> { }
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+        public static TUnit.Assertions.Extensions.String_HasJsonValueParsableAs_String_FuncTBool_Assertion<T> HasJsonValueParsableAs<T>(this TUnit.Assertions.Core.IAssertionSource<string> source, string path, System.Func<T, bool> predicate, [System.Runtime.CompilerServices.CallerArgumentExpression("path")] string? pathExpression = null, [System.Runtime.CompilerServices.CallerArgumentExpression("predicate")] string? predicateExpression = null)
             where T : System.IParsable<T> { }
     }
     public sealed class String_ContainsJson_String_ActionJsonEquivalenceOptions_Assertion : TUnit.Assertions.Core.Assertion<string>
@@ -898,6 +981,18 @@ namespace TUnit.Assertions.Extensions
     public sealed class String_HasJsonBoolean_String_Assertion : TUnit.Assertions.Core.Assertion<string>
     {
         public String_HasJsonBoolean_String_Assertion(TUnit.Assertions.Core.AssertionContext<string> context, string path) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<string> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    public sealed class String_HasJsonNumberAtLeast_String_Long_Assertion : TUnit.Assertions.Core.Assertion<string>
+    {
+        public String_HasJsonNumberAtLeast_String_Long_Assertion(TUnit.Assertions.Core.AssertionContext<string> context, string path, long minimum) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<string> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    public sealed class String_HasJsonNumberGreaterThan_String_Long_Assertion : TUnit.Assertions.Core.Assertion<string>
+    {
+        public String_HasJsonNumberGreaterThan_String_Long_Assertion(TUnit.Assertions.Core.AssertionContext<string> context, string path, long exclusiveMinimum) { }
         protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<string> metadata) { }
         protected override string GetExpectation() { }
     }
@@ -966,6 +1061,14 @@ namespace TUnit.Assertions.Extensions
         where T : System.IParsable<T>
     {
         public String_HasJsonValueParsableAs_String_Assertion(TUnit.Assertions.Core.AssertionContext<string> context, string path) { }
+        protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<string> metadata) { }
+        protected override string GetExpectation() { }
+    }
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification="Generic type parameter is only used for property access, not instantiation")]
+    public sealed class String_HasJsonValueParsableAs_String_FuncTBool_Assertion<T> : TUnit.Assertions.Core.Assertion<string>
+        where T : System.IParsable<T>
+    {
+        public String_HasJsonValueParsableAs_String_FuncTBool_Assertion(TUnit.Assertions.Core.AssertionContext<string> context, string path, System.Func<T, bool> predicate) { }
         protected override System.Threading.Tasks.Task<TUnit.Assertions.Core.AssertionResult> CheckAsync(TUnit.Assertions.Core.EvaluationMetadata<string> metadata) { }
         protected override string GetExpectation() { }
     }

@@ -26,6 +26,8 @@ Each path / value / shape entry point is available over a JSON `string`, a `Syst
 | `HasJsonValueOneOf(path, T[])` | Asserts the value at `path` is one of the given values (`string[]`, `double[]`, `int[]`, `uint[]`, `long[]`, or `ulong[]`). |
 | `HasJsonValueMatching(path, predicate)` | Asserts the value at `path` satisfies `Func<JsonElement, bool>`. |
 | `HasJsonValueParsableAs<T>(path)` | Asserts the value at `path` is a JSON string parseable as `T` (where `T : IParsable<T>`). |
+| `HasJsonValueParsableAs<T>(path, predicate)` *(v0.9.0+)* | Asserts the value at `path` parses as `T` and the parsed value satisfies the predicate, for example a `Guid` that is not empty; the failure shows the parsed value. |
+| `HasJsonNumberAtLeast(path, minimum)` / `HasJsonNumberGreaterThan(path, exclusiveMinimum)` *(v0.9.0+)* | Asserts the value at `path` is a JSON number of at least / greater than a `long` bound, compared exactly by value (fractions and values beyond `double` range included); a JSON string fails. |
 | `HasJsonValueKind(path, kind)` | Asserts the value at `path` is of the given `JsonValueKind`. |
 | `HasJsonBoolean(path)` | Asserts the value at `path` is a JSON boolean (`true` or `false`). |
 | `HasNonEmptyJsonString(path)` | Asserts the value at `path` is a non-empty JSON string. |
@@ -139,7 +141,7 @@ var orderId = await response.GetJsonValueAsync<int>("orderId", ct);
 
 ## Roadmap
 
-- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; `HasJsonProperties` and `GetJsonValues<T>` in 0.7.0. Further increments are demand-driven.
+- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; `HasJsonProperties` and `GetJsonValues<T>` in 0.7.0; `HasJsonNumberAtLeast`, `HasJsonNumberGreaterThan` and `HasJsonValueParsableAs<T>(path, predicate)` in 0.9.0. Further increments are demand-driven.
 
 ## Family
 

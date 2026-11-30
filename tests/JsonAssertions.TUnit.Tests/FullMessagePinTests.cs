@@ -278,7 +278,7 @@ internal sealed partial class FullMessagePinTests
             + "at Assert.That(element).HasJsonValueOneOf(\"user.age\", [30UL, 32UL])");
         await PinAsync("HasJsonValueParsableAs, element", async () => await Assert.That(element).HasJsonValueParsableAs<Guid>("user.age"),
             "Expected to have a JSON string parseable as the given type at path 'user.age'\n"
-            + "but found 31\n"
+            + "but found 31, which is not a JSON string\n"
             + "\n"
             + "at Assert.That(element).HasJsonValueParsableAs(\"user.age\")");
     }
@@ -780,6 +780,71 @@ internal sealed partial class FullMessagePinTests
             + "but resolved as far as 'order', which has no property 'status'\n"
             + "\n"
             + "at Assert.That(noStatus).HasOrderStatusOf(\"Paid\")");
+    }
+
+    [Test]
+    public async Task HasJsonNumberBounds_OnEveryReceiver(CancellationToken ct)
+    {
+        const string timings = """{"totalMs":-3,"count":0,"label":"12"}""";
+        using var document = JsonDocument.Parse(timings);
+        var element = document.RootElement;
+        using var response = Buffered(timings);
+
+        await PinAsync("HasJsonNumberAtLeast, string", async () => await Assert.That(timings).HasJsonNumberAtLeast("totalMs", 0),
+            "Expected to have a JSON number of at least 0 at path 'totalMs'\n"
+            + "but found -3\n"
+            + "\n"
+            + "at Assert.That(timings).HasJsonNumberAtLeast(\"totalMs\", 0)");
+        await PinAsync("HasJsonNumberAtLeast, element", async () => await Assert.That(element).HasJsonNumberAtLeast("label", -1),
+            "Expected to have a JSON number of at least -1 at path 'label'\n"
+            + "but found \"12\", which is not a JSON number\n"
+            + "\n"
+            + "at Assert.That(element).HasJsonNumberAtLeast(\"label\", -1)");
+        await PinAsync("HasJsonNumberAtLeast, response", async () => await Assert.That(response).HasJsonNumberAtLeast("missing", 0, ct),
+            "Expected to have a JSON number of at least 0 at path 'missing'\n"
+            + "but resolved as far as the root, which has no property 'missing'\n"
+            + "\n"
+            + "at Assert.That(response).HasJsonNumberAtLeast(\"missing\", 0, ct)");
+        await PinAsync("HasJsonNumberGreaterThan, string", async () => await Assert.That(timings).HasJsonNumberGreaterThan("count", 0),
+            "Expected to have a JSON number greater than 0 at path 'count'\n"
+            + "but found 0\n"
+            + "\n"
+            + "at Assert.That(timings).HasJsonNumberGreaterThan(\"count\", 0)");
+        await PinAsync("HasJsonNumberGreaterThan, element", async () => await Assert.That(element).HasJsonNumberGreaterThan("totalMs", -3),
+            "Expected to have a JSON number greater than -3 at path 'totalMs'\n"
+            + "but found -3\n"
+            + "\n"
+            + "at Assert.That(element).HasJsonNumberGreaterThan(\"totalMs\", -3)");
+        await PinAsync("HasJsonNumberGreaterThan, response", async () => await Assert.That(response).HasJsonNumberGreaterThan("count", 0, ct),
+            "Expected to have a JSON number greater than 0 at path 'count'\n"
+            + "but found 0\n"
+            + "\n"
+            + "at Assert.That(response).HasJsonNumberGreaterThan(\"count\", 0, ct)");
+    }
+
+    [Test]
+    public async Task HasJsonValueParsableAsWithPredicate_OnEveryReceiver(CancellationToken ct)
+    {
+        const string cycle = """{"cycleGuid":"00000000-0000-0000-0000-000000000000","at":"2020-01-02T03:04:05+00:00","id":"cycle-1"}""";
+        using var document = JsonDocument.Parse(cycle);
+        var element = document.RootElement;
+        using var response = Buffered(cycle);
+
+        await PinAsync("HasJsonValueParsableAs predicate, string", async () => await Assert.That(cycle).HasJsonValueParsableAs<Guid>("cycleGuid", static g => g != Guid.Empty),
+            "Expected to have a JSON string parseable as the given type and matching the predicate at path 'cycleGuid'\n"
+            + "but found \"00000000-0000-0000-0000-000000000000\", parsed as Guid 00000000-0000-0000-0000-000000000000, which does not match the predicate\n"
+            + "\n"
+            + "at Assert.That(cycle).HasJsonValueParsableAs(\"cycleGuid\", static g => g != Guid.Empty)");
+        await PinAsync("HasJsonValueParsableAs predicate, element", async () => await Assert.That(element).HasJsonValueParsableAs<DateTimeOffset>("at", static at => at.Year >= 2025),
+            "Expected to have a JSON string parseable as the given type and matching the predicate at path 'at'\n"
+            + "but found \"2020-01-02T03:04:05+00:00\", parsed as DateTimeOffset 2020-01-02T03:04:05.0000000+00:00, which does not match the predicate\n"
+            + "\n"
+            + "at Assert.That(element).HasJsonValueParsableAs(\"at\", static at => at.Year >= 2025)");
+        await PinAsync("HasJsonValueParsableAs predicate, response", async () => await Assert.That(response).HasJsonValueParsableAs<Guid>("id", static g => g != Guid.Empty, ct),
+            "Expected to have a JSON string parseable as the given type and matching the predicate at path 'id'\n"
+            + "but found \"cycle-1\", which does not parse as Guid\n"
+            + "\n"
+            + "at Assert.That(response).HasJsonValueParsableAs(\"id\", static g => g != Guid.Empty, ct)");
     }
 
     /// <summary>The one text that follows the current culture: <c>HasJsonResponse</c> prints the expected and the

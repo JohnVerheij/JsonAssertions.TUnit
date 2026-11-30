@@ -15,6 +15,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30: numeric bounds and a predicate on a parsed value
+
+### BREAKING
+
+- **`HasJsonValueParsableAs<T>(path, cancellationToken)` on an `HttpResponseMessage`, with `default` passed positionally as the token** (`HasJsonValueParsableAs<Guid>("id", default)`, also as a direct call to `HttpResponseMessageAssertions.HasJsonValueParsableAs`), no longer compiles: `default` also converts to the predicate of the new overload, so the call is ambiguous (CS0121). A token variable, a named token and a call without a token are unaffected. Migration: pass `CancellationToken.None`, or name the argument (`cancellationToken: default`).
+
+### Added
+
+- **`HasJsonNumberAtLeast(path, minimum)`** and **`HasJsonNumberGreaterThan(path, exclusiveMinimum)`** assert a lower bound on a JSON number, over a JSON `string`, a `JsonElement`, and an `HttpResponseMessage` (the token follows the bound). The bound is a `long`, so an `int` literal such as `0` binds without a cast. The comparison is exact, by value: no number is rounded to a `double` or a `decimal` first, so a fraction (`-0.5` is below `0`), an integer beyond 2^53 and a literal beyond `double` range (`1e400`) each compare as written. The failure names the bound and the value found (`but found -3`). A JSON string, also one that holds digits, fails as `which is not a JSON number`, and a `[*]` path throws `ArgumentException`, as for the other single-location assertions.
+- **`HasJsonValueParsableAs<T>(path, predicate)`** asserts that the value at `path` parses as `T` and that the parsed value satisfies the predicate, for example a `Guid` that is not empty, over a JSON `string`, a `JsonElement`, and an `HttpResponseMessage`. The failure says which step failed: the path, a value that is not a JSON string, a value that does not parse, or a parsed value that does not match, shown with the parsed value (`parsed as Guid 00000000-0000-0000-0000-000000000000, which does not match the predicate`). The parsed value is rendered in the invariant culture: a date or a time in the round-trip format (`2020-01-02T03:04:05.0000000+00:00`), so it shows the fraction and the offset, and a string as a JSON string literal, so an empty text stays visible.
+- **`String_HasJsonNumberAtLeast_String_Long_Assertion`**, **`JsonElement_HasJsonNumberAtLeast_String_Long_Assertion`**, **`HttpResponseMessage_HasJsonNumberAtLeast_String_Long_CancellationToken_Assertion`**, **`String_HasJsonNumberGreaterThan_String_Long_Assertion`**, **`JsonElement_HasJsonNumberGreaterThan_String_Long_Assertion`**, **`HttpResponseMessage_HasJsonNumberGreaterThan_String_Long_CancellationToken_Assertion`**, **`String_HasJsonValueParsableAs_String_FuncTBool_Assertion<T>`**, **`JsonElement_HasJsonValueParsableAs_String_FuncTBool_Assertion<T>`** and **`HttpResponseMessage_HasJsonValueParsableAs_String_FuncTBool_CancellationToken_Assertion<T>`** are the public assertion classes TUnit's generator emits for them.
+
+### Changed
+
+- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.85.0 to 1.90.0, the TUnit version the assertion family builds on. On `net10.0`, TUnit 1.90.0 keeps its OpenTelemetry and ASP.NET Core packages on OpenTelemetry 1.20.x, so a project with one version for all its TUnit packages still gets no .NET 11 packages there.
+- **`HasJsonValueParsableAs<T>(path)`** on a value that is not a JSON string now says so (`but found 42, which is not a JSON string`), as the new predicate overload does; 0.8.0 said only `but found 42`.
+
 ## [0.8.0] - 2026-11-15: .NET 11, failure-text, truncation and canonicalization fixes
 
 ### Added
@@ -254,7 +271,8 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 
 Both namespaces ship in the single `JsonAssertions.TUnit` assembly. The two-namespace split keeps the same consumer feel as the rest of the assertion family (a framework-agnostic core plus a TUnit adapter) and future-proofs a package split if the bare `JsonAssertions` identifier ever becomes available.
 
-[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.8.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.6.1...v0.6.2

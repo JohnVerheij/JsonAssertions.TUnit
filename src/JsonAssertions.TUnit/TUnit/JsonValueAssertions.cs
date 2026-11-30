@@ -559,9 +559,14 @@ public static class JsonValueAssertions
         return JsonElementSource.Assert(element, root =>
         {
             var resolution = JsonPath.Resolve(root, path);
-            if (!resolution.Found || resolution.Element.ValueKind is not JsonValueKind.String)
+            if (!resolution.Found)
             {
                 return AssertionResult.Failed(JsonFailureMessage.Found(resolution));
+            }
+
+            if (resolution.Element.ValueKind is not JsonValueKind.String)
+            {
+                return AssertionResult.Failed(JsonFailureMessage.NotAString(resolution.Element));
             }
 
             // The generator drops the type argument from the call line, so the failure names the type.
@@ -569,6 +574,138 @@ public static class JsonValueAssertions
                 ? AssertionResult.Passed
                 : AssertionResult.Failed(JsonFailureMessage.ValueNotParsed(resolution.Element, typeof(T).Name));
         });
+    }
+
+    /// <summary>Asserts the value at <paramref name="path"/> is a JSON string whose text parses as
+    /// <typeparamref name="T"/> via <see cref="IParsable{T}.TryParse(string, IFormatProvider, out T)"/> against
+    /// <see cref="CultureInfo.InvariantCulture"/>, and that the parsed value satisfies
+    /// <paramref name="predicate"/>: for example "a <see cref="Guid"/> that is not empty" or "a
+    /// <see cref="DateTimeOffset"/> after a given moment". The failure says which step failed: the path did not
+    /// resolve, the value is not a JSON string or does not parse (with the value found), or the parsed value does not
+    /// match (with the value found and the parsed value).</summary>
+    /// <typeparam name="T">The target type implementing <see cref="IParsable{T}"/>.</typeparam>
+    /// <param name="json">The JSON document text.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>order.id</c>.</param>
+    /// <param name="predicate">A predicate over the parsed value that returns <see langword="true"/> for a
+    /// matching value.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/>.</exception>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonValueParsableAsMatching)]
+    public static AssertionResult HasJsonValueParsableAs<T>(this string json, string path, Func<T, bool> predicate)
+        where T : IParsable<T>
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        return JsonStringSource.Assert(json, root => HasJsonValueParsableAs(root, path, predicate));
+    }
+
+    /// <summary>Asserts the value at <paramref name="path"/> is a JSON string whose text parses as
+    /// <typeparamref name="T"/> against <see cref="CultureInfo.InvariantCulture"/>, and that the parsed value
+    /// satisfies <paramref name="predicate"/>.</summary>
+    /// <typeparam name="T">The target type implementing <see cref="IParsable{T}"/>.</typeparam>
+    /// <param name="element">The JSON element to navigate from.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>order.id</c>.</param>
+    /// <param name="predicate">A predicate over the parsed value that returns <see langword="true"/> for a
+    /// matching value.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/>.</exception>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonValueParsableAsMatching)]
+    public static AssertionResult HasJsonValueParsableAs<T>(this JsonElement element, string path, Func<T, bool> predicate)
+        where T : IParsable<T>
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        return JsonElementSource.Assert(element, root =>
+        {
+            var resolution = JsonPath.Resolve(root, path);
+            if (!resolution.Found)
+            {
+                return AssertionResult.Failed(JsonFailureMessage.Found(resolution));
+            }
+
+            if (resolution.Element.ValueKind is not JsonValueKind.String)
+            {
+                return AssertionResult.Failed(JsonFailureMessage.NotAString(resolution.Element));
+            }
+
+            if (!T.TryParse(resolution.Element.GetString(), CultureInfo.InvariantCulture, out var parsed))
+            {
+                return AssertionResult.Failed(JsonFailureMessage.ValueNotParsed(resolution.Element, typeof(T).Name));
+            }
+
+            return predicate(parsed)
+                ? AssertionResult.Passed
+                : AssertionResult.Failed(JsonFailureMessage.ParsedValueRejected(resolution.Element, parsed));
+        });
+    }
+
+    /// <summary>Asserts the value at <paramref name="path"/> is a JSON number of at least
+    /// <paramref name="minimum"/>. The comparison is exact, by value: no number is rounded to a binary or decimal
+    /// type first, so a fractional value (<c>-0.5</c>), an integer beyond 2^53 (<c>9007199254740993</c>) and a
+    /// literal beyond <see cref="double"/> range (<c>1e400</c>) each compare as written. A JSON string, also one
+    /// that holds digits, is not a number and fails, as does a missing value; a <c>[*]</c> path throws
+    /// <see cref="ArgumentException"/>, as for the other single-location assertions.</summary>
+    /// <param name="json">The JSON document text.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>timings.totalMs</c>.</param>
+    /// <param name="minimum">The smallest value that passes.</param>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonNumberAtLeast)]
+    public static AssertionResult HasJsonNumberAtLeast(this string json, string path, long minimum)
+        => JsonStringSource.Assert(json, root => HasJsonNumberAtLeast(root, path, minimum));
+
+    /// <summary>Asserts the value at <paramref name="path"/> is a JSON number of at least
+    /// <paramref name="minimum"/>, compared exactly, by value.</summary>
+    /// <param name="element">The JSON element to navigate from.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>timings.totalMs</c>.</param>
+    /// <param name="minimum">The smallest value that passes.</param>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonNumberAtLeast)]
+    public static AssertionResult HasJsonNumberAtLeast(this JsonElement element, string path, long minimum)
+        => JsonElementSource.Assert(element, root => AssertNumberBound(root, path, minimum, inclusive: true));
+
+    /// <summary>Asserts the value at <paramref name="path"/> is a JSON number greater than
+    /// <paramref name="exclusiveMinimum"/>. The comparison is exact, by value, as for
+    /// <see cref="HasJsonNumberAtLeast(string, string, long)"/>, so <c>0.0000001</c> is greater than <c>0</c>. A
+    /// JSON string and a missing value fail, and a <c>[*]</c> path throws, as they do there.</summary>
+    /// <param name="json">The JSON document text.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>objectCount</c>.</param>
+    /// <param name="exclusiveMinimum">The value the number must be above.</param>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonNumberGreaterThan)]
+    public static AssertionResult HasJsonNumberGreaterThan(this string json, string path, long exclusiveMinimum)
+        => JsonStringSource.Assert(json, root => HasJsonNumberGreaterThan(root, path, exclusiveMinimum));
+
+    /// <summary>Asserts the value at <paramref name="path"/> is a JSON number greater than
+    /// <paramref name="exclusiveMinimum"/>, compared exactly, by value.</summary>
+    /// <param name="element">The JSON element to navigate from.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket
+    /// indices, for example <c>objectCount</c>.</param>
+    /// <param name="exclusiveMinimum">The value the number must be above.</param>
+    [GenerateAssertion(ExpectationMessage = Expectations.HasJsonNumberGreaterThan)]
+    public static AssertionResult HasJsonNumberGreaterThan(this JsonElement element, string path, long exclusiveMinimum)
+        => JsonElementSource.Assert(element, root => AssertNumberBound(root, path, exclusiveMinimum, inclusive: false));
+
+    /// <summary>Checks the number at <paramref name="path"/> against a lower bound, exactly.</summary>
+    /// <param name="root">The root element.</param>
+    /// <param name="path">The path of the number.</param>
+    /// <param name="bound">The lower bound.</param>
+    /// <param name="inclusive">Whether a number equal to <paramref name="bound"/> passes.</param>
+    /// <returns>The assertion result.</returns>
+    private static AssertionResult AssertNumberBound(JsonElement root, string path, long bound, bool inclusive)
+    {
+        var resolution = JsonPath.Resolve(root, path);
+        if (!resolution.Found)
+        {
+            return AssertionResult.Failed(JsonFailureMessage.DescribeFailure(resolution));
+        }
+
+        if (resolution.Element.ValueKind is not JsonValueKind.Number)
+        {
+            return AssertionResult.Failed(JsonFailureMessage.NotANumber(resolution.Element));
+        }
+
+        var order = JsonNumberValue.Compare(resolution.Element, bound);
+        return order > 0 || (inclusive && order is 0)
+            ? AssertionResult.Passed
+            : AssertionResult.Failed(JsonFailureMessage.Found(resolution));
     }
 
     /// <summary>Throws when <paramref name="expected"/> is NaN or an infinity, which no JSON number can be.</summary>
