@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30: numeric bounds and a predicate on a parsed value
+
 ### BREAKING
 
 - **`HasJsonValueParsableAs<T>(path, cancellationToken)` on an `HttpResponseMessage`, with `default` passed positionally as the token** (`HasJsonValueParsableAs<Guid>("id", default)`, also as a direct call to `HttpResponseMessageAssertions.HasJsonValueParsableAs`), no longer compiles: `default` also converts to the predicate of the new overload, so the call is ambiguous (CS0121). A token variable, a named token and a call without a token are unaffected. Migration: pass `CancellationToken.None`, or name the argument (`cancellationToken: default`).
@@ -269,7 +271,8 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 
 Both namespaces ship in the single `JsonAssertions.TUnit` assembly. The two-namespace split keeps the same consumer feel as the rest of the assertion family (a framework-agnostic core plus a TUnit adapter) and future-proofs a package split if the bare `JsonAssertions` identifier ever becomes available.
 
-[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.8.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.6.1...v0.6.2
