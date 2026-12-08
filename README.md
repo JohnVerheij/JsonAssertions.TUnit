@@ -42,8 +42,8 @@ Property existence, value-at-path, value-predicate, value-one-of, value-parsable
 | `ContainsJson(string expectedSubset)` / `ContainsJson(string expectedSubset, Action<JsonEquivalenceOptions> configure)` over a JSON `string`, `JsonElement`, or `HttpResponseMessage` *(v0.6.0+)* | Asserts the document contains the expected subset (extra actual properties ignored); the failure lists every missing or mismatched path. Same options as `IsEquivalentJsonTo`. |
 | `GetJsonValue<T>(string path)` / `GetJsonString(string path)` / `GetJsonElement(string path)` over a JSON `string` or `JsonElement` (and `GetJsonValueAsync` / `GetJsonStringAsync` / `GetJsonElementAsync` on `HttpResponseMessage`) *(v0.6.0+)*; `GetJsonValues<T>(string path)` / `GetJsonValuesAsync<T>` *(v0.7.0+)* | **Extraction, not assertion:** reads a typed value out at `path` and returns it, for pulling an id to drive the next request or a count to cross-check an array length. `GetJsonValue<T>` parses any `IParsable<T>` from a JSON string, number, or boolean; `GetJsonElement` returns a detached copy; `GetJsonValues<T>` returns every value a `[*]` path expands to. Throws `JsonExtractionException` with path context when the path does not resolve or a value does not parse, and `ArgumentException` for a malformed path, checked before any navigation. |
 | `HasJsonResponse<T>(HttpStatusCode, JsonTypeInfo<T>, T expected, ct)` on `HttpResponseMessage` | Asserts status + AOT-clean deserialization + equality under `object.Equals` in one chain (use a record whose members have value equality, or override `Equals` on `T`). |
-| `MatchesProblemDetails(int status, ..., ct)` on `HttpResponseMessage` | Asserts an RFC 7807 `application/problem+json` response with matching fields; `status` must match both the HTTP status code and the body's `status` field (v0.7.0+), as RFC 7807 requires. |
-| `MatchesValidationProblemDetails(int status, IReadOnlyDictionary<string, string[]> errors, ..., ct)` on `HttpResponseMessage` | Like `MatchesProblemDetails` plus the ASP.NET Core `errors` dictionary. |
+| `MatchesProblemDetails(int status, ..., ct)` on `HttpResponseMessage` | Asserts an RFC 7807 `application/problem+json` response with matching fields; `status` must match both the HTTP status code and the body's `status` field (v0.7.0+), as RFC 7807 requires. The token can also follow the last field you pass, without its name (v0.10.0+): `MatchesProblemDetails(400, ct)`, `MatchesProblemDetails(400, "Bad Request", ct)`. |
+| `MatchesValidationProblemDetails(int status, IReadOnlyDictionary<string, string[]> errors, ..., ct)` on `HttpResponseMessage` | Like `MatchesProblemDetails` plus the ASP.NET Core `errors` dictionary, also with the token after the last field you pass (`MatchesValidationProblemDetails(400, errors, ct)`, v0.10.0+). |
 | `RoundtripsCleanlyVia<T>(JsonTypeInfo<T>)` on any `T` | Asserts serialize -> deserialize -> re-serialize is byte-identical via the supplied source-generated `JsonTypeInfo<T>`. |
 | `AsJsonContext().HasJsonTypeInfoFor<T>()` on a `JsonSerializerContext`-typed source | Asserts the supplied source-generated context registers a `JsonTypeInfo<T>` for `T`. |
 | `JsonRenderers.ReformatJson<T>(JsonTypeInfo<T>)` *(static factory)* | Returns `Func<string, string>` that canonicalizes a JSON string via the consumer's `JsonSerializerContext`. Composes with `SnapshotAssertions.TUnit`'s `MatchesSnapshot(Func<>)` at the consumer's call site without coupling the packages. |
@@ -311,8 +311,8 @@ The full entry-point catalog is in the Status table at the top of this file. The
 **HTTP-response combined assertions (on `HttpResponseMessage`):**
 
 - `HasJsonResponse<T>(status, JsonTypeInfo<T>, expected, ct)` - combined status + AOT-clean deserialization + equality under `object.Equals` (use a record whose members have value equality, or override `Equals` on `T`)
-- `MatchesProblemDetails(status, title?, detail?, type?, instance?, ct)` - RFC 7807
-- `MatchesValidationProblemDetails(status, errors, ..., ct)` - RFC 7807 + ASP.NET Core `errors`
+- `MatchesProblemDetails(status, title?, detail?, type?, instance?, ct)` - RFC 7807; the token can also follow `status` or a later field you pass, as in `MatchesProblemDetails(400, ct)` *(v0.10.0+)*
+- `MatchesValidationProblemDetails(status, errors, ..., ct)` - RFC 7807 + ASP.NET Core `errors`, with the token after `errors` or a later field, as in `MatchesValidationProblemDetails(400, errors, ct)` *(v0.10.0+)*
 
 **AOT-context regression (on a `JsonSerializerContext`-typed source, via `.AsJsonContext()`):**
 
@@ -422,7 +422,7 @@ but 3 fields differed:
 at Assert.That(problem).MatchesProblemDetails(404, "Not found", , , , ct)
 ```
 
-TUnit's generator leaves an empty slot in the call line for each optional argument you did not pass (`404, "Not found", , , , ct`); the message is otherwise exact.
+TUnit's generator leaves an empty slot in the call line for each optional argument you did not pass (`404, "Not found", , , , ct`); with the token right after the last field you pass (v0.10.0+), `MatchesProblemDetails(404, "Not found", ct)` shows `404, "Not found", ct`. The message is otherwise exact.
 
 **AOT-context registration failure** (the source-gen context does not register the asserted type):
 
@@ -579,6 +579,8 @@ public async Task PostOrder_OnValidationFailure_ReturnsProblemDetails(Cancellati
 }
 ```
 
+The token can also follow the last field you pass, without its name (v0.10.0+): `MatchesProblemDetails(400, ct)` asserts the status only, and `MatchesProblemDetails(400, "Validation failed", null, "https://example.com/probs/validation", ct)` is the call above, with `null` for the `detail` it skips. A call that names its arguments, as above, binds as before.
+
 For ASP.NET Core's `ValidationProblemDetails` (which carries an `errors` dictionary keyed by field name), use `MatchesValidationProblemDetails` instead.
 
 **`status` is both the HTTP status code and the body's field** (v0.7.0+). RFC 7807 section 3.1 requires the two to be the same, so both ProblemDetails assertions check `response.StatusCode` as well as the `status` field of the body: a 200 response whose body has `"status": 400` fails `MatchesProblemDetails(status: 400)` with `HTTP status: 200 OK (expected 400)`. A separate status-code assertion next to it is no longer needed. The failure lists every entry that differs in one list; for `MatchesValidationProblemDetails` that includes each expected `errors` key that is absent, null or holds other messages, and only those:
@@ -716,7 +718,7 @@ The 1.0 milestone signals API stability.
 
 The next increments, each as a reviewed pull request:
 
-- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; several paths at once (`HasJsonProperties`) and every value of a list (`GetJsonValues<T>`) in 0.7.0; numeric bounds (`HasJsonNumberAtLeast`, `HasJsonNumberGreaterThan`) and a predicate on a parsed value (`HasJsonValueParsableAs<T>(path, predicate)`) in 0.9.0. Further increments are demand-driven.
+- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; several paths at once (`HasJsonProperties`) and every value of a list (`GetJsonValues<T>`) in 0.7.0; numeric bounds (`HasJsonNumberAtLeast`, `HasJsonNumberGreaterThan`) and a predicate on a parsed value (`HasJsonValueParsableAs<T>(path, predicate)`) in 0.9.0; the token without its name on the ProblemDetails assertions in 0.10.0. Further increments are demand-driven.
 
 ### Out of scope
 

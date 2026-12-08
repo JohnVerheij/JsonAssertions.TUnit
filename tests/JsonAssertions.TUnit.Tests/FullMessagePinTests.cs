@@ -625,6 +625,23 @@ internal sealed partial class FullMessagePinTests
             + "  errors.Email: absent (expected [\"invalid\"])\n"
             + "\n"
             + "at Assert.That(validation).MatchesValidationProblemDetails(422, errors, , , , , ct)");
+        await PinAsync("MatchesProblemDetails, token after the title", async () => await Assert.That(problem).MatchesProblemDetails(404, "Not found", ct),
+            "Expected to be an RFC 7807 problem response with status 404\n"
+            + "but 3 fields differed:\n"
+            + "  HTTP status: 400 BadRequest (expected 404)\n"
+            + "  status: 400 (expected 404)\n"
+            + "  title: \"Bad\" (expected \"Not found\")\n"
+            + "\n"
+            + "at Assert.That(problem).MatchesProblemDetails(404, \"Not found\", ct)");
+        await PinAsync("MatchesValidationProblemDetails, token after the errors", async () => await Assert.That(validation).MatchesValidationProblemDetails(422, errors, ct),
+            "Expected to be an RFC 7807 validation problem response with status 422 and the expected errors\n"
+            + "but 4 entries differed:\n"
+            + "  HTTP status: 400 BadRequest (expected 422)\n"
+            + "  status: 400 (expected 422)\n"
+            + "  errors.Age: [\"too low\"] (expected [\"too high\"])\n"
+            + "  errors.Email: absent (expected [\"invalid\"])\n"
+            + "\n"
+            + "at Assert.That(validation).MatchesValidationProblemDetails(422, errors, ct)");
     }
 
     [Test]

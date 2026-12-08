@@ -15,6 +15,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-08: the ProblemDetails token without its name
+
+### BREAKING
+
+- **A method group of `MatchesProblemDetails` or `MatchesValidationProblemDetails` in `TUnit.Assertions.Extensions.HttpResponseMessageAssertions` whose delegate type the compiler has to infer** no longer compiles, because the group now holds the shorter forms too (see Added): `var f = HttpResponseMessageAssertions.MatchesProblemDetails<HttpResponseMessage>;` and `var f = Assert.That(response).MatchesProblemDetails;` (CS8917), and the same group assigned to `object` or `Delegate` (CS8917) or cast to `Delegate` (CS0030). Migration: give the delegate type, such as a `Func<...>` with the full form's parameters. A method group with a given delegate type, and one of `JsonAssertions.TUnit.HttpResponseMessageAssertions`, are unaffected.
+- **In a project that sets `<LangVersion>` below 13**, where the compiler ignores the overload resolution priority of the shorter forms, a call that both a shorter form and the full form accept is ambiguous (CS0121): a named token after fewer than all four fields, as in `MatchesProblemDetails(400, cancellationToken: ct)` or `MatchesProblemDetails(404, title: "Not found", cancellationToken: ct)`, and a positional `default` for a field, as in `MatchesProblemDetails(400, default)`; the same for `MatchesValidationProblemDetails`. A positional `default` for a field followed by `string` or `null` arguments (literals, constants or variables) that fill a shorter form can also bind that form instead, so the fields after the `default` become caller-expression text and are not asserted: `MatchesProblemDetails(409, default, "Item 42 is sold out", "https://example.com/probs/out-of-stock")`. A .NET 10 or .NET 11 project uses C# 14 or later unless it lowers the version. Migration: use C# 13 or later, or pass every field, with `null` for a field you skip.
+
+### Added
+
+- **`MatchesProblemDetails(status, cancellationToken)`**, **`MatchesProblemDetails(status, title, cancellationToken)`**, **`MatchesProblemDetails(status, title, detail, cancellationToken)`** and **`MatchesProblemDetails(status, title, detail, type, cancellationToken)`** on the assertion chain of an `HttpResponseMessage` take the token right after the last field they pass, so it can be passed without its name: `Assert.That(response).MatchesProblemDetails(400, ct)` in place of `MatchesProblemDetails(400, cancellationToken: ct)`. A direct call of the method in `JsonAssertions.TUnit.HttpResponseMessageAssertions` still takes the named token. Each returns the assertion of the full form with `null` (not asserted) for the fields it leaves out, so it reads and fails as the full form does; only its call line has no empty slot for them: `at Assert.That(problem).MatchesProblemDetails(404, "Not found", ct)`.
+- **`MatchesValidationProblemDetails(status, errors, cancellationToken)`**, **`MatchesValidationProblemDetails(status, errors, title, cancellationToken)`**, **`MatchesValidationProblemDetails(status, errors, title, detail, cancellationToken)`** and **`MatchesValidationProblemDetails(status, errors, title, detail, type, cancellationToken)`** do the same for the validation assertion: `Assert.That(response).MatchesValidationProblemDetails(400, errors, ct)`.
+- These eight forms are extension methods in `TUnit.Assertions.Extensions.HttpResponseMessageAssertions`, the class TUnit generates the full forms into, with a lower overload resolution priority than the full forms: every call that compiles with 0.9.0 binds the full form as before, and only a call that the full form rejects binds a shorter form. The priority needs C# 13 or later at the call site (see BREAKING for a project that sets a lower `<LangVersion>`).
+
+### Changed
+
+- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.90.0 to 1.90.6.
+- **README:** the entry-point tables and the ProblemDetails cookbook show the token after the last field passed.
+
 ## [0.9.0] - 2026-11-30: numeric bounds and a predicate on a parsed value
 
 ### BREAKING
@@ -271,7 +289,8 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 
 Both namespaces ship in the single `JsonAssertions.TUnit` assembly. The two-namespace split keeps the same consumer feel as the rest of the assertion family (a framework-agnostic core plus a TUnit adapter) and future-proofs a package split if the bare `JsonAssertions` identifier ever becomes available.
 
-[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.9.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.6.2...v0.7.0
