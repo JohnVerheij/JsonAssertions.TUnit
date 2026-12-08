@@ -140,4 +140,31 @@ internal sealed class ConsumerSurfaceSmokeTests
                 { "name": "cache", "status": "Healthy" } ] }
             """, o => o.IgnoreArrayOrder(), ct);
     }
+
+    /// <summary>
+    /// Pins that the 0.10.0 ProblemDetails forms resolve cleanly for an external consumer with the token passed
+    /// positionally: <c>MatchesProblemDetails(status, ct)</c> and the forms that add a field at a time, and
+    /// <c>MatchesValidationProblemDetails(status, errors, ct)</c>.
+    /// </summary>
+    [Test]
+    public async Task ProblemDetailsPositionalTokenResolvesAndPassesAsync(CancellationToken ct)
+    {
+        using var problem = new HttpResponseMessage(System.Net.HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"title":"Out of stock","status":409,"detail":"Item 42 is sold out","errors":{"Quantity":["must be positive"]}}""",
+                Encoding.UTF8,
+                "application/problem+json"),
+        };
+        var errors = new System.Collections.Generic.Dictionary<string, string[]>(System.StringComparer.Ordinal)
+        {
+            ["Quantity"] = ["must be positive"],
+        };
+
+        await Assert.That(problem).MatchesProblemDetails(409, ct);
+        await Assert.That(problem).MatchesProblemDetails(409, "Out of stock", ct);
+        await Assert.That(problem).MatchesProblemDetails(409, "Out of stock", "Item 42 is sold out", ct);
+        await Assert.That(problem).MatchesValidationProblemDetails(409, errors, ct);
+        await Assert.That(problem).MatchesValidationProblemDetails(409, errors, "Out of stock", ct);
+    }
 }
