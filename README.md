@@ -67,7 +67,6 @@ The AOT-context regression assertions (`HasJsonTypeInfoFor`, `RoundtripsCleanlyV
 - [Entry points](#entry-points)
 - [Failure diagnostics](#failure-diagnostics)
 - [Cookbook: common patterns](#cookbook-common-patterns)
-- [Known issues](#known-issues)
 - [Design notes](#design-notes)
 - [Stability intent (pre-1.0)](#stability-intent-pre-10)
 - [Roadmap](#roadmap)
@@ -685,15 +684,6 @@ Expected to have order status 'Paid'
 but found "Pending"
 
 at Assert.That(body).HasOrderStatusOf("Paid")
-```
-
-## Known issues
-
-**`.Or` acts as `.And` on an `HttpResponseMessage`** (seen on TUnit 1.80.0 and 1.81.10). On a response, a chain fails whenever any link fails: `Assert.That(response).HasJsonProperty("missing", ct).Or.HasJsonProperty("user", ct)` fails, and so does TUnit's own `IsNotFound().Or.IsOk()` on a 200 response. The same chains pass on a `string` and a `JsonElement`. The cause is in TUnit: an assertion on a non-sealed receiver is generated as a covariant extension, which builds on `AssertionContext.Map`, and `Map` drops the `.Or` combiner. The failure is loud (a test that should pass fails), never a silent pass. Until TUnit fixes it, assert on the body string, or assert the status code separately instead of chaining it with `.Or`:
-
-```csharp
-var body = await response.Content.ReadAsStringAsync(ct);
-await Assert.That(body).HasJsonProperty("a").Or.HasJsonProperty("b");
 ```
 
 ## Design notes

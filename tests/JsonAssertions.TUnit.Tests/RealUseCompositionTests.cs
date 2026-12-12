@@ -41,23 +41,15 @@ internal sealed class RealUseCompositionTests
         await Assert.That(document.RootElement).HasJsonProperty("user").Or.HasJsonProperty("missing");
     }
 
-    /// <summary>
-    /// TUnit bug, pinned as a canary: on an <see cref="System.Net.Http.HttpResponseMessage"/> (a non-sealed receiver,
-    /// so its generated assertions are covariant) <c>.Or</c> behaves as <c>.And</c>, for TUnit's own HTTP assertions
-    /// as well. The cause is in TUnit's <c>AssertionContext.Map</c>, which drops the pending combiner.
-    /// When this test fails after a TUnit update, TUnit has fixed it: delete this test and the README's known-issue
-    /// paragraph about <c>.Or</c> on a response. The failure blocks that update until then, on purpose.
-    /// </summary>
     [Test]
-    public async Task Or_OnAResponse_FailsWhenOnlyOneLinkPasses_UntilTUnitFixesMap(CancellationToken ct)
+    public async Task Or_OnAResponse_PassesWhenOneLinkPasses(CancellationToken ct)
     {
         using var response = Buffered(Body);
 
-        await Assert.That(async () => await Assert.That(response).HasJsonProperty("missing", ct).Or.HasJsonProperty("user", ct))
+        await Assert.That(response).HasJsonProperty("missing", ct).Or.HasJsonProperty("user", ct);
+        await Assert.That(response).HasJsonProperty("user", ct).Or.HasJsonProperty("missing", ct);
+        await Assert.That(async () => await Assert.That(response).HasJsonProperty("missing", ct).Or.HasJsonProperty("absent", ct))
             .Throws<AssertionException>();
-        await Assert.That(async () => await Assert.That(response).HasJsonProperty("user", ct).Or.HasJsonProperty("missing", ct))
-            .Throws<AssertionException>();
-        await Assert.That(async () => await Assert.That(response).IsNotFound().Or.IsOk()).Throws<AssertionException>();
     }
 
     [Test]
