@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.90.6 to 1.92.1. TUnit 1.92.1 fixes `.Or` on an `HttpResponseMessage`, which behaved as `.And`: `Assert.That(response).HasJsonProperty("a", ct).Or.HasJsonProperty("b", ct)` now passes when either property exists.
+- **README:** the known issue about `.Or` on an `HttpResponseMessage` is removed.
+
 ## [0.10.0] - 2026-12-08: the ProblemDetails token without its name
 
 ### BREAKING
