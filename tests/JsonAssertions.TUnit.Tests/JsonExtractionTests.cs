@@ -172,6 +172,13 @@ internal sealed class JsonExtractionTests
     }
 
     [Test]
+    public async Task GetJsonString_OnDefaultElement_Throws(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Assert.Throws<JsonExtractionException>(() => default(JsonElement).GetJsonString("a"));
+    }
+
+    [Test]
     public async Task Get_NullArguments_Throw(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

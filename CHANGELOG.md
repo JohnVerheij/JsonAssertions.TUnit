@@ -15,10 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-14: try-get and pick-from-array
+
+### Added
+
+- **`TryGetJsonValue<T>`** and **`TryGetJsonElement`** on a JSON `string` and a `JsonElement`: same path grammar and parsing as `GetJsonValue<T>` / `GetJsonElement`, but return `false` when the path does not resolve or the value does not parse; invalid JSON text and a null path still throw, as the `Get` methods do.
+- **`GetJsonElementWhere<T>`** on a JSON `string` and a `JsonElement`: returns the first element of the array at `arrayPath` whose `propertyPath` value equals `expected`, or throws with a message that lists every value read at that property (`entries[*].name: ["eventbus", "<missing>"]`).
+
 ### Changed
 
 - **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.90.6 to 1.92.1. TUnit 1.92.1 fixes `.Or` on an `HttpResponseMessage`, which behaved as `.And`: `Assert.That(response).HasJsonProperty("a", ct).Or.HasJsonProperty("b", ct)` now passes when either property exists.
 - **README:** the known issue about `.Or` on an `HttpResponseMessage` is removed.
+- **Docs:** `ContainsJson` documents that, with the default options, an expected array matches the same-length prefix of the actual array in order (`{"items":[1,2,3]}` contains `{"items":[1,2]}` but not `{"items":[2,1]}`).
 
 ## [0.10.0] - 2026-12-08: the ProblemDetails token without its name
 
@@ -294,7 +302,8 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 
 Both namespaces ship in the single `JsonAssertions.TUnit` assembly. The two-namespace split keeps the same consumer feel as the rest of the assertion family (a framework-agnostic core plus a TUnit adapter) and future-proofs a package split if the bare `JsonAssertions` identifier ever becomes available.
 
-[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.10.0...HEAD
+[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.7.0...v0.8.0
