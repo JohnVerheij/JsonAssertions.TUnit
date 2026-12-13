@@ -45,6 +45,26 @@ internal sealed class TryGetJsonExtractionTests
     }
 
     [Test]
+    public async Task TryGet_OnDefaultElement_StillThrow_WhenPathIsInvalid(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await Assert.That(() => default(JsonElement).TryGetJsonValue("a..b", out int _)).Throws<ArgumentException>();
+        await Assert.That(() => default(JsonElement).TryGetJsonElement("items[*]", out _)).Throws<ArgumentException>();
+        await Assert.That(default(JsonElement).TryGetJsonValue("any", out int _)).IsFalse();
+        await Assert.That(default(JsonElement).TryGetJsonElement("any", out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task TryGetJsonValue_LeavesOutDefault_WhenValueDoesNotParse(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const string Json = """{"id":"not-a-number"}""";
+        var found = Json.TryGetJsonValue("id", out int id);
+        await Assert.That(found).IsFalse();
+        await Assert.That(id).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task TryGetJsonElement_ReturnsDetachedCopy(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -64,9 +84,8 @@ internal sealed class TryGetJsonExtractionTests
     }
 
     [Test]
-    public async Task GetJsonValue_StillThrows_WhenTryWouldReturnFalse(CancellationToken ct)
+    public void GetJsonValue_StillThrows_WhenTryWouldReturnFalse(CancellationToken cancellationToken)
     {
-        ct.ThrowIfCancellationRequested();
         Assert.Throws<JsonExtractionException>(() => """{"a":1}""".GetJsonValue<int>("a.b"));
         Assert.Throws<JsonExtractionException>(() => default(JsonElement).GetJsonValue<int>("a"));
     }

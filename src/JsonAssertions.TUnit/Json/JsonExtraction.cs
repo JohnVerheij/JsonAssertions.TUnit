@@ -89,6 +89,7 @@ public static class JsonExtraction
         where T : IParsable<T>
     {
         ArgumentNullException.ThrowIfNull(path);
+        RequireNonWildcardPath(path);
         if (element.ValueKind is JsonValueKind.Undefined)
         {
             value = default;
@@ -102,7 +103,13 @@ public static class JsonExtraction
             return false;
         }
 
-        return TryParseValue<T>(resolution.Element, out value);
+        if (!TryParseValue<T>(resolution.Element, out value))
+        {
+            value = default;
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>Parses <paramref name="json"/> and tries to read the value at <paramref name="path"/> as
@@ -301,6 +308,7 @@ public static class JsonExtraction
     public static bool TryGetJsonElement(this JsonElement source, string path, out JsonElement element)
     {
         ArgumentNullException.ThrowIfNull(path);
+        RequireNonWildcardPath(path);
         if (source.ValueKind is JsonValueKind.Undefined)
         {
             element = default;
@@ -355,6 +363,7 @@ public static class JsonExtraction
     {
         ArgumentNullException.ThrowIfNull(arrayPath);
         ArgumentNullException.ThrowIfNull(propertyPath);
+        RequireNonWildcardPath(propertyPath);
         var array = ResolveArrayAt(arrayPath, element);
         return FindElementWhere(array.Element, arrayPath, propertyPath, expected);
     }
@@ -476,6 +485,20 @@ public static class JsonExtraction
         return raw is not null && T.TryParse(raw, CultureInfo.InvariantCulture, out value);
     }
 
+    /// <summary>Checks that <paramref name="path"/> is well formed and reads one value, not a <c>[*]</c>
+    /// expansion.</summary>
+    private static void RequireNonWildcardPath(string path)
+    {
+        JsonPath.Validate(path);
+        if (JsonPath.ContainsWildcard(path))
+        {
+            throw new ArgumentException(
+                "Path '" + path + "' contains the [*] wildcard, which matches every element of an array, but this reads one location; "
+                + "resolve it with JsonPath.ResolveAll, assert it with HasJsonProperty, HasJsonProperties or HasJsonValueMatching, or read it with GetJsonValues.",
+                nameof(path));
+        }
+    }
+
     /// <summary>Checks that <paramref name="path"/> is well formed and has a <c>[*]</c> wildcard.</summary>
     private static void RequireWildcardPath(string path)
     {
@@ -563,21 +586,16 @@ public static class JsonExtraction
         JsonElement array, string arrayPath, string propertyPath, T expected)
         where T : IParsable<T>
     {
-        JsonElement? match = null;
         var listed = new List<string>();
         foreach (var item in array.EnumerateArray())
         {
-            listed.Add(RenderWhereListEntry(item, propertyPath));
-            if (match is null && item.TryGetJsonValue<T>(propertyPath, out var parsed)
+            if (item.TryGetJsonValue<T>(propertyPath, out var parsed)
                 && EqualityComparer<T>.Default.Equals(parsed, expected))
             {
-                match = item.Clone();
+                return item.Clone();
             }
-        }
 
-        if (match is not null)
-        {
-            return match.Value;
+            listed.Add(RenderWhereListEntry(item, propertyPath));
         }
 
         throw new JsonExtractionException(JsonFailureMessage.ElementWhereNotFound(

@@ -86,6 +86,15 @@ internal sealed class GetJsonElementWhereTests
     }
 
     [Test]
+    public async Task GetJsonElementWhere_MalformedPropertyPath_ThrowsBeforeEmptyArray(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await Assert.That(() => """{"entries":[]}""".GetJsonElementWhere("entries", "a..b", "x")).Throws<ArgumentException>();
+        var ex = Assert.Throws<JsonExtractionException>(() => """{"entries":[]}""".GetJsonElementWhere("entries", "name", "x"));
+        await Assert.That(ex.Message).Contains("entries[*].name", StringComparison.Ordinal);
+    }
+
+    [Test]
     public async Task GetJsonElementWhere_NoMatch_ListsNumericAndBooleanValues(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
