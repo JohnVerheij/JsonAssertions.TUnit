@@ -363,6 +363,7 @@ public static class JsonExtraction
     {
         ArgumentNullException.ThrowIfNull(arrayPath);
         ArgumentNullException.ThrowIfNull(propertyPath);
+        RequireNonWildcardPath(arrayPath);
         RequireNonWildcardPath(propertyPath);
         var array = ResolveArrayAt(arrayPath, element);
         return FindElementWhere(array.Element, arrayPath, propertyPath, expected);
