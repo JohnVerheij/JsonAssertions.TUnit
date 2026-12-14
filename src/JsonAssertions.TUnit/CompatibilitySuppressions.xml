@@ -3,126 +3,98 @@
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.String,System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.GetJsonElementWhere``1(System.String,System.String,System.String,``0)</Target>
     <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.GetJsonElementWhere``1(System.Text.Json.JsonElement,System.String,System.String,``0)</Target>
     <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.String,System.Threading.CancellationToken,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonElement(System.String,System.String,System.Text.Json.JsonElement@)</Target>
     <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Threading.CancellationToken,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonElement(System.Text.Json.JsonElement,System.String,System.Text.Json.JsonElement@)</Target>
     <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.String,System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonValue``1(System.String,System.String,``0@)</Target>
     <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonValue``1(System.Text.Json.JsonElement,System.String,``0@)</Target>
     <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String)</Target>
-    <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
-    <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.Threading.CancellationToken,System.String,System.String,System.String)</Target>
-    <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
-    <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.String,System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.GetJsonElementWhere``1(System.String,System.String,System.String,``0)</Target>
     <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.GetJsonElementWhere``1(System.Text.Json.JsonElement,System.String,System.String,``0)</Target>
     <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.String,System.Threading.CancellationToken,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonElement(System.String,System.String,System.Text.Json.JsonElement@)</Target>
     <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Threading.CancellationToken,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonElement(System.Text.Json.JsonElement,System.String,System.Text.Json.JsonElement@)</Target>
     <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.String,System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonValue``1(System.String,System.String,``0@)</Target>
     <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.String,System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String,System.String)</Target>
-    <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
-    <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.String,System.Threading.CancellationToken,System.String,System.String,System.String,System.String)</Target>
-    <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
-    <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:TUnit.Assertions.Extensions.HttpResponseMessageAssertions.MatchesValidationProblemDetails``1(TUnit.Assertions.Core.IAssertionSource{``0},System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String[]},System.Threading.CancellationToken,System.String,System.String,System.String)</Target>
+    <Target>M:JsonAssertions.JsonExtraction.TryGetJsonValue``1(System.Text.Json.JsonElement,System.String,``0@)</Target>
     <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0003</DiagnosticId>
-    <Target>JsonAssertions.TUnit, Version=0.9.0.0, Culture=neutral, PublicKeyToken=null</Target>
+    <Target>JsonAssertions.TUnit, Version=0.10.0.0, Culture=neutral, PublicKeyToken=null</Target>
     <Left>lib/net10.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net10.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0003</DiagnosticId>
-    <Target>JsonAssertions.TUnit, Version=0.9.0.0, Culture=neutral, PublicKeyToken=null</Target>
+    <Target>JsonAssertions.TUnit, Version=0.10.0.0, Culture=neutral, PublicKeyToken=null</Target>
     <Left>lib/net11.0/JsonAssertions.TUnit.dll</Left>
     <Right>lib/net11.0/JsonAssertions.TUnit.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

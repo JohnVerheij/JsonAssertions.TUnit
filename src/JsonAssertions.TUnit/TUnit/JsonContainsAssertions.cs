@@ -14,10 +14,12 @@ namespace JsonAssertions.TUnit;
 /// (full equality); it collapses a block of per-property <c>HasJsonProperty</c> / <c>HasJsonValue</c>
 /// checks into one declarative assertion whose failure lists every field that is missing or wrong.
 /// Matching is independent of object-property order and of the lexical form of numbers (<c>1</c>,
-/// <c>1.0</c>, and <c>1e0</c> are equal); an expected array asserts a positional prefix (the actual
-/// array may be longer) unless <see cref="JsonEquivalenceOptions.IgnoreArrayOrder"/> is enabled
-/// through the configure callback, and any path registered with
-/// <see cref="JsonEquivalenceOptions.IgnorePath"/> is excluded. Each method is generated into a
+/// <c>1.0</c>, and <c>1e0</c> are equal). With the default options, an expected array matches the same-length
+/// prefix of the actual array in order: <c>{"items":[1,2,3]}</c> contains <c>{"items":[1,2]}</c> but not
+/// <c>{"items":[2,1]}</c>; a longer actual array still matches when the first elements pair-wise contain the
+/// expected ones. Enable <see cref="JsonEquivalenceOptions.IgnoreArrayOrder"/> to match expected elements anywhere in
+/// the actual array as a multiset subset. Any path registered with <see cref="JsonEquivalenceOptions.IgnorePath"/>
+/// is excluded. Each method is generated into a
 /// TUnit assertion chain via the <c>[GenerateAssertion]</c> source generator and delegates to
 /// <see cref="JsonEquivalence.ContainsAll(JsonElement, JsonElement, JsonEquivalenceOptions)"/> in
 /// the framework-agnostic core. Both a JSON <see cref="string"/> and a <see cref="JsonElement"/> are

@@ -361,6 +361,21 @@ public static class JsonFailureMessage
     internal static string ExtractionNotFound(string path, JsonPathResolution resolution)
         => "No JSON property at path '" + Name(path) + "': " + DescribeFailure(resolution);
 
+    /// <summary>The message when <c>GetJsonElementWhere</c> finds no array element whose property equals the expected
+    /// value.
+    /// <em>Internal: bound to the extraction methods.</em></summary>
+    /// <param name="arrayPath">The array path.</param>
+    /// <param name="propertyPath">The property path within each element.</param>
+    /// <param name="expectedRendered">The expected value as a JSON literal.</param>
+    /// <param name="valuesListing">A JSON array literal of the values read at each index, or <c>"&lt;missing&gt;"</c>
+    /// when the property is absent.</param>
+    /// <returns>The message, such as
+    /// <c>No array element at path 'entries' whose property 'name' equals "fizyr-pick-0": entries[*].name: ["eventbus", "fizyr-pick-0"]</c>.</returns>
+    internal static string ElementWhereNotFound(
+        string arrayPath, string propertyPath, string expectedRendered, string valuesListing)
+        => "No array element at path '" + Name(arrayPath) + "' whose property '" + Name(propertyPath) + "' equals "
+            + expectedRendered + ": " + Name(arrayPath) + "[*]." + Name(propertyPath) + ": " + valuesListing;
+
     /// <summary>The message of an extraction whose value is not what the method reads.
     /// <em>Internal: bound to the extraction methods.</em></summary>
     /// <param name="path">The path.</param>

@@ -81,4 +81,14 @@ internal sealed class JsonContainsCoreTests
         var message = JsonFailureMessage.ContainsMismatch(differences);
         await Assert.That(message).Contains("the root", StringComparison.Ordinal);
     }
+
+    [Test]
+    public async Task ContainsAll_Array_MatchesOrderedPrefix_AndRejectsWrongOrder(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var longer = """{"items":[1,2,3]}""";
+        await Assert.That(JsonEquivalence.ContainsAll("""{"items":[1,2]}""", longer, new JsonEquivalenceOptions())).IsEmpty();
+        var reversed = JsonEquivalence.ContainsAll("""{"items":[2,1]}""", longer, new JsonEquivalenceOptions());
+        await Assert.That(reversed).IsNotEmpty();
+    }
 }

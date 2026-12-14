@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -44,15 +45,12 @@ public static class JsonExtraction
         where T : IParsable<T>
     {
         ArgumentNullException.ThrowIfNull(path);
-        var resolution = Resolve(element, path);
-
-        if (TryParseValue<T>(resolution.Element, out var value))
+        if (!element.TryGetJsonValue<T>(path, out var value))
         {
-            return value;
+            ThrowGetJsonValueFailure<T>(element, path);
         }
 
-        throw new JsonExtractionException(
-            JsonFailureMessage.ExtractionUnreadable(path, resolution.Element, "which does not parse as " + typeof(T).Name));
+        return value!;
     }
 
     /// <summary>Parses <paramref name="json"/> and reads the value at <paramref name="path"/> as
@@ -71,6 +69,65 @@ public static class JsonExtraction
     {
         using var document = ParseOrThrow(json);
         return document.RootElement.GetJsonValue<T>(path);
+    }
+
+    /// <summary>When the value at <paramref name="path"/> parses as <typeparamref name="T"/>, sets
+    /// <paramref name="value"/> and returns <see langword="true"/>; otherwise returns <see langword="false"/> and
+    /// <paramref name="value"/> is default. A path that does not resolve and a value that does not parse return
+    /// <see langword="false"/>; a <see langword="default"/> <paramref name="element"/> does too. See
+    /// <see cref="GetJsonValue{T}(JsonElement, string)"/> for parsing rules. A malformed path, a <c>[*]</c> wildcard,
+    /// invalid JSON text on the <see cref="string"/> overload, and a null <paramref name="path"/> keep the behavior of
+    /// the <c>Get</c> method.</summary>
+    /// <typeparam name="T">The target type implementing <see cref="IParsable{T}"/>.</typeparam>
+    /// <param name="element">The JSON element to navigate from.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket indices.</param>
+    /// <param name="value">The parsed value when this method returns <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when the path resolves and the value parses as <typeparamref name="T"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is malformed or has a <c>[*]</c> wildcard.</exception>
+    public static bool TryGetJsonValue<T>(this JsonElement element, string path, [MaybeNullWhen(false)] out T value)
+        where T : IParsable<T>
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        RequireNonWildcardPath(path);
+        if (element.ValueKind is JsonValueKind.Undefined)
+        {
+            value = default;
+            return false;
+        }
+
+        var resolution = JsonPath.Resolve(element, path);
+        if (!resolution.Found)
+        {
+            value = default;
+            return false;
+        }
+
+        if (!TryParseValue<T>(resolution.Element, out value))
+        {
+            value = default;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Parses <paramref name="json"/> and tries to read the value at <paramref name="path"/> as
+    /// <typeparamref name="T"/>. See <see cref="TryGetJsonValue{T}(JsonElement, string, out T)"/>.</summary>
+    /// <typeparam name="T">The target type implementing <see cref="IParsable{T}"/>.</typeparam>
+    /// <param name="json">The JSON document text.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket indices.</param>
+    /// <param name="value">The parsed value when this method returns <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when the path resolves and the value parses as <typeparamref name="T"/>.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is malformed or has a <c>[*]</c> wildcard;
+    /// checked after the text is parsed.</exception>
+    /// <exception cref="JsonExtractionException">The text is not valid JSON.</exception>
+    public static bool TryGetJsonValue<T>(this string json, string path, [MaybeNullWhen(false)] out T value)
+        where T : IParsable<T>
+    {
+        using var document = ParseOrThrow(json);
+        return document.RootElement.TryGetJsonValue<T>(path, out value);
     }
 
     /// <summary>Reads every value that the <c>[*]</c> wildcard in <paramref name="path"/> expands to, in document
@@ -215,7 +272,12 @@ public static class JsonExtraction
     public static JsonElement GetJsonElement(this JsonElement element, string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return Resolve(element, path).Element.Clone();
+        if (!element.TryGetJsonElement(path, out var result))
+        {
+            ThrowGetJsonElementFailure(element, path);
+        }
+
+        return result;
     }
 
     /// <summary>Parses <paramref name="json"/> and reads the JSON element at <paramref name="path"/>
@@ -231,6 +293,100 @@ public static class JsonExtraction
     {
         using var document = ParseOrThrow(json);
         return document.RootElement.GetJsonElement(path);
+    }
+
+    /// <summary>When the path resolves, sets <paramref name="element"/> to a detached copy of the value there and
+    /// returns <see langword="true"/>; otherwise returns <see langword="false"/>. See
+    /// <see cref="GetJsonElement(JsonElement, string)"/>. A malformed path, a <c>[*]</c> wildcard, invalid JSON text
+    /// on the <see cref="string"/> overload, and a null path keep the behavior of the <c>Get</c> method.</summary>
+    /// <param name="source">The JSON element to navigate from.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket indices.</param>
+    /// <param name="element">The detached copy when this method returns <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when the path resolves.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is malformed or has a <c>[*]</c> wildcard.</exception>
+    public static bool TryGetJsonElement(this JsonElement source, string path, out JsonElement element)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        RequireNonWildcardPath(path);
+        if (source.ValueKind is JsonValueKind.Undefined)
+        {
+            element = default;
+            return false;
+        }
+
+        var resolution = JsonPath.Resolve(source, path);
+        if (!resolution.Found)
+        {
+            element = default;
+            return false;
+        }
+
+        element = resolution.Element.Clone();
+        return true;
+    }
+
+    /// <summary>Parses <paramref name="json"/> and tries to read the JSON element at <paramref name="path"/> as a
+    /// detached copy. See <see cref="TryGetJsonElement(JsonElement, string, out JsonElement)"/>.</summary>
+    /// <param name="json">The JSON document text.</param>
+    /// <param name="path">A path of dot-separated property names and zero-based bracket indices.</param>
+    /// <param name="element">The detached copy when this method returns <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when the path resolves.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is malformed or has a <c>[*]</c> wildcard;
+    /// checked after the text is parsed.</exception>
+    /// <exception cref="JsonExtractionException">The text is not valid JSON.</exception>
+    public static bool TryGetJsonElement(this string json, string path, out JsonElement element)
+    {
+        using var document = ParseOrThrow(json);
+        return document.RootElement.TryGetJsonElement(path, out element);
+    }
+
+    /// <summary>Returns the first element of the array at <paramref name="arrayPath"/> whose value at
+    /// <paramref name="propertyPath"/> equals <paramref name="expected"/>, compared with
+    /// <see cref="EqualityComparer{T}.Default"/> after reading the property with the
+    /// <see cref="TryGetJsonValue{T}(JsonElement, string, out T)"/> logic.</summary>
+    /// <typeparam name="T">The target type implementing <see cref="IParsable{T}"/>.</typeparam>
+    /// <param name="element">The JSON element to navigate from.</param>
+    /// <param name="arrayPath">The path of the array to search.</param>
+    /// <param name="propertyPath">The path of the property within each array element, for example <c>name</c> or
+    /// <c>meta.id</c>.</param>
+    /// <param name="expected">The value to match.</param>
+    /// <returns>A detached copy of the first matching element.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A path is malformed or has a <c>[*]</c> wildcard.</exception>
+    /// <exception cref="JsonExtractionException">The array path does not resolve, is not an array, or no element
+    /// matches.</exception>
+    public static JsonElement GetJsonElementWhere<T>(
+        this JsonElement element, string arrayPath, string propertyPath, T expected)
+        where T : IParsable<T>
+    {
+        ArgumentNullException.ThrowIfNull(arrayPath);
+        ArgumentNullException.ThrowIfNull(propertyPath);
+        RequireNonWildcardPath(arrayPath);
+        RequireNonWildcardPath(propertyPath);
+        var array = ResolveArrayAt(arrayPath, element);
+        return FindElementWhere(array.Element, arrayPath, propertyPath, expected);
+    }
+
+    /// <summary>Parses <paramref name="json"/> and returns the first array element whose property equals
+    /// <paramref name="expected"/>. See <see cref="GetJsonElementWhere{T}(JsonElement, string, string, T)"/>.</summary>
+    /// <typeparam name="T">The target type implementing <see cref="IParsable{T}"/>.</typeparam>
+    /// <param name="json">The JSON document text.</param>
+    /// <param name="arrayPath">The path of the array to search.</param>
+    /// <param name="propertyPath">The path of the property within each array element.</param>
+    /// <param name="expected">The value to match.</param>
+    /// <returns>A detached copy of the first matching element.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A path is malformed or has a <c>[*]</c> wildcard;
+    /// checked after the text is parsed.</exception>
+    /// <exception cref="JsonExtractionException">The text is not valid JSON, the array path does not resolve, is not an
+    /// array, or no element matches.</exception>
+    public static JsonElement GetJsonElementWhere<T>(this string json, string arrayPath, string propertyPath, T expected)
+        where T : IParsable<T>
+    {
+        using var document = ParseOrThrow(json);
+        return document.RootElement.GetJsonElementWhere(arrayPath, propertyPath, expected);
     }
 
     /// <summary>Reads the response body and reads the value at <paramref name="path"/> as
@@ -330,6 +486,20 @@ public static class JsonExtraction
         return raw is not null && T.TryParse(raw, CultureInfo.InvariantCulture, out value);
     }
 
+    /// <summary>Checks that <paramref name="path"/> is well formed and reads one value, not a <c>[*]</c>
+    /// expansion.</summary>
+    private static void RequireNonWildcardPath(string path)
+    {
+        JsonPath.Validate(path);
+        if (JsonPath.ContainsWildcard(path))
+        {
+            throw new ArgumentException(
+                "Path '" + path + "' contains the [*] wildcard, which matches every element of an array, but this reads one location; "
+                + "resolve it with JsonPath.ResolveAll, assert it with HasJsonProperty, HasJsonProperties or HasJsonValueMatching, or read it with GetJsonValues.",
+                nameof(path));
+        }
+    }
+
     /// <summary>Checks that <paramref name="path"/> is well formed and has a <c>[*]</c> wildcard.</summary>
     private static void RequireWildcardPath(string path)
     {
@@ -363,6 +533,127 @@ public static class JsonExtraction
         }
 
         return resolution;
+    }
+
+    /// <summary>Maps a failed <see cref="TryGetJsonValue{T}(JsonElement, string, out T)"/> to the exception the
+    /// <c>Get</c> method throws.</summary>
+    private static void ThrowGetJsonValueFailure<T>(JsonElement element, string path)
+        where T : IParsable<T>
+    {
+        if (element.ValueKind is JsonValueKind.Undefined)
+        {
+            throw new JsonExtractionException(JsonFailureMessage.Sentence(JsonFailureMessage.DefaultElement));
+        }
+
+        var resolution = JsonPath.Resolve(element, path);
+        if (!resolution.Found)
+        {
+            throw new JsonExtractionException(JsonFailureMessage.ExtractionNotFound(path, resolution));
+        }
+
+        throw new JsonExtractionException(
+            JsonFailureMessage.ExtractionUnreadable(path, resolution.Element, "which does not parse as " + typeof(T).Name));
+    }
+
+    /// <summary>Maps a failed <see cref="TryGetJsonElement(JsonElement, string, out JsonElement)"/> to the exception
+    /// the <c>Get</c> method throws.</summary>
+    private static void ThrowGetJsonElementFailure(JsonElement element, string path)
+    {
+        if (element.ValueKind is JsonValueKind.Undefined)
+        {
+            throw new JsonExtractionException(JsonFailureMessage.Sentence(JsonFailureMessage.DefaultElement));
+        }
+
+        var resolution = JsonPath.Resolve(element, path);
+        throw new JsonExtractionException(JsonFailureMessage.ExtractionNotFound(path, resolution));
+    }
+
+    /// <summary>Resolves <paramref name="arrayPath"/> and requires the value to be an array.</summary>
+    private static JsonPathResolution ResolveArrayAt(string arrayPath, JsonElement element)
+    {
+        var resolution = Resolve(element, arrayPath);
+        if (resolution.Element.ValueKind is not JsonValueKind.Array)
+        {
+            throw new JsonExtractionException(
+                JsonFailureMessage.ExtractionUnreadable(arrayPath, resolution.Element, "which is not an array"));
+        }
+
+        return resolution;
+    }
+
+    /// <summary>Searches <paramref name="array"/> for the first element whose <paramref name="propertyPath"/> equals
+    /// <paramref name="expected"/>.</summary>
+    private static JsonElement FindElementWhere<T>(
+        JsonElement array, string arrayPath, string propertyPath, T expected)
+        where T : IParsable<T>
+    {
+        var listed = new List<string>();
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.TryGetJsonValue<T>(propertyPath, out var parsed)
+                && EqualityComparer<T>.Default.Equals(parsed, expected))
+            {
+                return item.Clone();
+            }
+
+            listed.Add(RenderWhereListEntry(item, propertyPath));
+        }
+
+        throw new JsonExtractionException(JsonFailureMessage.ElementWhereNotFound(
+            arrayPath, propertyPath, RenderExpectedForWhere(expected), FormatWhereValueList(listed)));
+    }
+
+    /// <summary>Renders one entry of the values-found list for
+    /// <see cref="GetJsonElementWhere{T}(JsonElement, string, string, T)"/>.</summary>
+    private static string RenderWhereListEntry(JsonElement item, string propertyPath)
+    {
+        var resolution = JsonPath.Resolve(item, propertyPath);
+        if (!resolution.Found)
+        {
+            return JsonFailureMessage.Quote("<missing>");
+        }
+
+        var element = resolution.Element;
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => JsonFailureMessage.Quote(element.GetString()!),
+            JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null => element.GetRawText(),
+            _ => JsonFailureMessage.Quote(element.GetRawText()),
+        };
+    }
+
+    /// <summary>Formats the expected value as a JSON literal for a where-not-found message.</summary>
+    private static string RenderExpectedForWhere<T>(T expected)
+    {
+        if (expected is string text)
+        {
+            return JsonFailureMessage.Quote(text);
+        }
+
+        if (expected is bool boolean)
+        {
+            return boolean ? "true" : "false";
+        }
+
+        return Convert.ToString(expected, CultureInfo.InvariantCulture)!;
+    }
+
+    /// <summary>Builds the JSON array literal for the values-found list.</summary>
+    private static string FormatWhereValueList(List<string> quotedEntries)
+    {
+        var sb = new StringBuilder("[");
+        for (var i = 0; i < quotedEntries.Count; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(", ");
+            }
+
+            sb.Append(quotedEntries[i]);
+        }
+
+        sb.Append(']');
+        return sb.ToString();
     }
 
     /// <summary>Parses <paramref name="json"/>, mapping a malformed document to a
