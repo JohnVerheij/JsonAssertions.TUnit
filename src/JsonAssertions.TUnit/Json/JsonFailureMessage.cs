@@ -370,7 +370,7 @@ public static class JsonFailureMessage
     /// <param name="valuesListing">A JSON array literal of the values read at each index, or <c>"&lt;missing&gt;"</c>
     /// when the property is absent.</param>
     /// <returns>The message, such as
-    /// <c>No array element at path 'entries' whose property 'name' equals "fizyr-pick-0": entries[*].name: ["eventbus", "fizyr-pick-0"]</c>.</returns>
+    /// <c>No array element at path 'entries' whose property 'name' equals "worker-0": entries[*].name: ["gateway", "worker-0"]</c>.</returns>
     internal static string ElementWhereNotFound(
         string arrayPath, string propertyPath, string expectedRendered, string valuesListing)
         => "No array element at path '" + Name(arrayPath) + "' whose property '" + Name(propertyPath) + "' equals "
