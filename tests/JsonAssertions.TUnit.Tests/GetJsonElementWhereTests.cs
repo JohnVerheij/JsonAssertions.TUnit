@@ -12,9 +12,9 @@ internal sealed class GetJsonElementWhereTests
 {
     private const string Entries = """
         {"entries":[
-          {"name":"eventbus","port":5672},
-          {"name":"fizyr-pick-0","port":8080},
-          {"name":"fizyr-pick-0","port":9090}
+          {"name":"gateway","port":5672},
+          {"name":"worker-0","port":8080},
+          {"name":"worker-0","port":9090}
         ]}
         """;
 
@@ -22,7 +22,7 @@ internal sealed class GetJsonElementWhereTests
     public async Task GetJsonElementWhere_ReturnsFirstMatch(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var match = Entries.GetJsonElementWhere("entries", "name", "fizyr-pick-0");
+        var match = Entries.GetJsonElementWhere("entries", "name", "worker-0");
         await Assert.That(match.GetJsonValue<int>("port")).IsEqualTo(8080);
     }
 
@@ -40,7 +40,7 @@ internal sealed class GetJsonElementWhereTests
     {
         ct.ThrowIfCancellationRequested();
         using var document = JsonDocument.Parse(Entries);
-        var match = document.RootElement.GetJsonElementWhere("entries", "name", "eventbus");
+        var match = document.RootElement.GetJsonElementWhere("entries", "name", "gateway");
         await Assert.That(match.GetJsonValue<int>("port")).IsEqualTo(5672);
     }
 
@@ -56,10 +56,10 @@ internal sealed class GetJsonElementWhereTests
     public async Task GetJsonElementWhere_NoMatch_ListsValuesAndMissing(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var json = """{"entries":[{"name":"eventbus"},{"port":1}]}""";
-        var ex = Assert.Throws<JsonExtractionException>(() => json.GetJsonElementWhere("entries", "name", "fizyr-pick-0"));
-        await Assert.That(ex.Message).Contains("entries[*].name: [\"eventbus\", \"<missing>\"]", StringComparison.Ordinal);
-        await Assert.That(ex.Message).Contains("fizyr-pick-0", StringComparison.Ordinal);
+        var json = """{"entries":[{"name":"gateway"},{"port":1}]}""";
+        var ex = Assert.Throws<JsonExtractionException>(() => json.GetJsonElementWhere("entries", "name", "worker-0"));
+        await Assert.That(ex.Message).Contains("entries[*].name: [\"gateway\", \"<missing>\"]", StringComparison.Ordinal);
+        await Assert.That(ex.Message).Contains("worker-0", StringComparison.Ordinal);
     }
 
     [Test]
