@@ -37,6 +37,25 @@ internal sealed class TryGetJsonExtractionTests
     }
 
     [Test]
+    public async Task JsonNull_IsNoValueOfAnyType_ButIsAnElement(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const string Json = """{"name":null}""";
+
+        await Assert.That(Json.TryGetJsonValue<string>("name", out var text)).IsFalse();
+        await Assert.That(text).IsNull();
+        await Assert.That(Json.TryGetJsonValue("name", out int _)).IsFalse();
+
+        await Assert.That(Json.TryGetJsonElement("name", out var element)).IsTrue();
+        await Assert.That(element.ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That(Json.TryGetJsonElement("missing", out _)).IsFalse();
+
+        using var document = JsonDocument.Parse(Json);
+        await Assert.That(document.RootElement.TryGetJsonValue<string>("name", out _)).IsFalse();
+        await Assert.That(document.RootElement.TryGetJsonElement("name", out _)).IsTrue();
+    }
+
+    [Test]
     public async Task TryGetJsonElement_ReturnsFalse_OnDefaultElementAndMissingPath(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

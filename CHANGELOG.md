@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Docs:** the README and the XML documentation of `TryGetJsonValue<T>` and `TryGetJsonElement` say what a JSON `null` gives: `false` for every `T`, `string` included, and `true` with `JsonValueKind.Null`.
+
 ## [0.11.1] - 2026-12-15: documentation refresh
 
 ### Changed

@@ -74,7 +74,9 @@ public static class JsonExtraction
     /// <summary>When the value at <paramref name="path"/> parses as <typeparamref name="T"/>, sets
     /// <paramref name="value"/> and returns <see langword="true"/>; otherwise returns <see langword="false"/> and
     /// <paramref name="value"/> is default. A path that does not resolve and a value that does not parse return
-    /// <see langword="false"/>; a <see langword="default"/> <paramref name="element"/> does too. See
+    /// <see langword="false"/>; a <see langword="default"/> <paramref name="element"/> does too. A null in the JSON
+    /// parses as no type, also not as <see cref="string"/>;
+    /// <see cref="TryGetJsonElement(JsonElement, string, out JsonElement)"/> tells it from a missing value. See
     /// <see cref="GetJsonValue{T}(JsonElement, string)"/> for parsing rules. A malformed path, a <c>[*]</c> wildcard,
     /// invalid JSON text on the <see cref="string"/> overload, and a null <paramref name="path"/> keep the behavior of
     /// the <c>Get</c> method.</summary>
@@ -296,7 +298,8 @@ public static class JsonExtraction
     }
 
     /// <summary>When the path resolves, sets <paramref name="element"/> to a detached copy of the value there and
-    /// returns <see langword="true"/>; otherwise returns <see langword="false"/>. See
+    /// returns <see langword="true"/>; otherwise returns <see langword="false"/>. A null in the JSON is a value: the
+    /// method returns <see langword="true"/> and the element has <see cref="JsonValueKind.Null"/>. See
     /// <see cref="GetJsonElement(JsonElement, string)"/>. A malformed path, a <c>[*]</c> wildcard, invalid JSON text
     /// on the <see cref="string"/> overload, and a null path keep the behavior of the <c>Get</c> method.</summary>
     /// <param name="source">The JSON element to navigate from.</param>
