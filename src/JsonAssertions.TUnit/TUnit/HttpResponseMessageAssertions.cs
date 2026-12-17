@@ -541,7 +541,7 @@ public static class HttpResponseMessageAssertions
         catch (JsonException ex)
         {
             return AssertionResult.Failed(
-                JsonFailureMessage.ResponseDeserializationFailed(jsonTypeInfo.Type.Name, body, ex));
+                JsonFailureMessage.ResponseDeserializationFailed(jsonTypeInfo.Type.Name, body, ex), ex);
         }
 
         return Equals(actual, expected)

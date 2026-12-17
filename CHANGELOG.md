@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Docs:** the README and the XML documentation of `TryGetJsonValue<T>` and `TryGetJsonElement` say what a JSON `null` gives: `false` for every `T`, `string` included, and `true` with `JsonValueKind.Null`.
 
+### Fixed
+
+- **`RoundtripsCleanlyVia`** and **`HasJsonResponse`** lost the exception of a failed deserialization, and **`HasJsonTypeInfoFor<T>`** the one of a context factory that threw. It is now the inner exception of the failure, so the test output shows its stack trace: a converter that threw is in it.
+
 ## [0.11.1] - 2026-12-15: documentation refresh
 
 ### Changed

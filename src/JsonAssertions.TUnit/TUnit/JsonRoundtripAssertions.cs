@@ -81,7 +81,7 @@ public static class JsonRoundtripAssertions
         }
         catch (JsonException ex)
         {
-            return AssertionResult.Failed(JsonFailureMessage.RoundtripDeserializationFailed(json1, ex));
+            return AssertionResult.Failed(JsonFailureMessage.RoundtripDeserializationFailed(json1, ex), ex);
         }
 
         // A null input legitimately round-trips through STJ as "null" → null → "null"; only flag the
