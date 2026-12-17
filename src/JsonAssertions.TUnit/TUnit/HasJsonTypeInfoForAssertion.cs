@@ -24,7 +24,7 @@ public sealed class HasJsonTypeInfoForAssertion<T> : Assertion<JsonSerializerCon
         var value = metadata.Value;
         if (metadata.Exception is not null)
         {
-            return Task.FromResult(AssertionResult.Failed($"threw {metadata.Exception.GetType().FullName}"));
+            return Task.FromResult(AssertionResult.Failed($"threw {metadata.Exception.GetType().FullName}", metadata.Exception));
         }
         if (value is null)
         {

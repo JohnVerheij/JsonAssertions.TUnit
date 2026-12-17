@@ -74,6 +74,7 @@ internal sealed partial class HasJsonTypeInfoForTests
 
         await Assert.That(ex!.Message).Contains("threw");
         await Assert.That(ex.Message).Contains("InvalidOperationException");
+        await Assert.That(ex.InnerException).IsTypeOf<System.InvalidOperationException>();
 
         static ContextRegistrationJsonContext ThrowingContextFactory()
             => throw new System.InvalidOperationException("simulated evaluation failure");
