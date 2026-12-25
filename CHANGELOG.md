@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`JSONA001`** (warning, with a code fix): `IsEqualTo` or `IsEquivalentTo` with parsed JSON on both sides. Use `IsEquivalentJsonTo`: it compares the JSON content and shows the path of the first difference. A build that treats warnings as errors fails on the rule until the call is changed or `.editorconfig` gives it another severity.
 - **`JSONA002`** (information, with a code fix): `IsTrue()` on the result of `JsonNode.DeepEquals` or `JsonElement.DeepEquals`. `IsEquivalentJsonTo` shows the path of the first difference.
 
+### Fixed
+
+- **`IgnorePath("user.name")`**, and `ScrubPath("user.name")` of `JsonCanonicalizer`, also left out a property whose own name is `user.name`, next to a `user` object with a `name`. No path can name such a property, so now it is compared, or kept.
+- **`IsEquivalentJsonTo` and `ContainsJson` on a `JsonElement`** that was read with a raised `MaxDepth` and is nested thousands of levels deep ended the test process with a stack overflow. They now throw `InsufficientExecutionStackException`, and so do `JsonEquivalence.Compare` and `ContainsAll`.
+
 ## [0.11.2] - 2026-12-25: failures keep the exception that caused them
 
 ### Changed

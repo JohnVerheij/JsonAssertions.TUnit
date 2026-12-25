@@ -269,7 +269,7 @@ A path is a sequence of dot-separated property names and zero-based bracket indi
   - **Wildcards are for existence and uniform checks, not element-specific ones.** `[*]` fits property-existence checks and value checks that genuinely hold for every element. A check that depends on a specific element's position (for example "the element at index 2 has `id` 2", `HasJsonValue("items[2].id", 2)`) must stay index-scoped; rewriting it as `[*]` would assert the same value for every element and change the meaning of the test.
 - `$` is the JSONPath root reference: `$` alone resolves to the asserted element itself; `$.user.name` is equivalent to `user.name`; `$[0]` (and bare `[0]`) is equivalent against a root array. Any other leading `$` starts a name: `$type` is the property `$type`, as System.Text.Json writes it for polymorphic types.
 - A path that traverses a non-object value where a property is expected (or a non-array where an index is expected) resolves to "not found" rather than throwing; the failure message names which segment blocked the resolution.
-- A name runs up to the next `.` or `[`, so it cannot contain either. A name that appears twice in one object resolves to its last occurrence, as System.Text.Json reads it: `HasJsonValue("a", 2)` passes on `{"a":1,"a":2}`, and `IsEquivalentJsonTo` and `ContainsJson` cannot see the earlier occurrence on either side, so a document is equivalent to itself. `JsonCanonicalizer` keeps both occurrences, in document order. `JsonPath.Resolve`, `Exists` and `ResolveAll`, and the element overloads of `JsonEquivalence.Compare` and `ContainsAll`, throw `ArgumentException` for a `default(JsonElement)`, which holds no JSON value.
+- A name runs up to the next `.` or `[`, so it cannot contain either. A property with one in its name, such as `"user.name"`, is therefore always compared: `IgnorePath("user.name")` is about the `name` of `user`. A name that appears twice in one object resolves to its last occurrence, as System.Text.Json reads it: `HasJsonValue("a", 2)` passes on `{"a":1,"a":2}`, and `IsEquivalentJsonTo` and `ContainsJson` cannot see the earlier occurrence on either side, so a document is equivalent to itself. `JsonCanonicalizer` keeps both occurrences, in document order. `JsonPath.Resolve`, `Exists` and `ResolveAll`, and the element overloads of `JsonEquivalence.Compare` and `ContainsAll`, throw `ArgumentException` for a `default(JsonElement)`, which holds no JSON value.
 - **A malformed path throws `ArgumentException` before any navigation** (v0.7.0+), naming the path and the character where it goes wrong: an empty or whitespace path; a leading, doubled or trailing dot (`..` is JSONPath's recursive descent, which is not supported); `$.` with nothing or an index after it; an empty, unclosed, negative, non-numeric or too-large index; a name directly after `]` without a `.`. `IgnorePath` and `ScrubPath` check their path when it is registered. A single-path assertion checks its path once it has the JSON, before navigating, so a body that is not valid JSON, an empty body or a `default` element is reported first; `HasJsonProperties` and `GetJsonValues<T>` check their paths before reading anything. Either way a malformed path never passes.
 
 The single-location assertions (`HasJsonValue`, `HasJsonValueOneOf`, `HasJsonValueParsableAs<T>`, `HasJsonArrayLength`, `DoesNotHaveJsonProperty`, ...) and the single-value extraction methods target one location and reject `[*]` with `ArgumentException`, wherever it sits in the path. The wildcard is for the all-element assertions above, and for `GetJsonValues<T>`. For pinning a whole response shape as a snapshot, `JsonCanonicalizer.Canonicalize(json, o => o.ScrubPath("..."))` (since v0.4.0) produces a deterministic structural form (object keys sorted, stable two-space indent, LF, every field preserved) with `[*]`-aware `ScrubPath` scrubbing of volatile values; compose it with a snapshot library's normalizer hook. Unlike the typed `JsonRenderers.ReformatJson<T>`, it needs no `JsonSerializerContext` and keeps unknown fields, so an added or removed field surfaces as a diff.
@@ -565,9 +565,10 @@ at Assert.That(received).IsEquivalentJsonTo(sent)
 ```
 
 - A `null` node is the JSON value `null`, as `JsonNode.Parse("null")` returns it. As a literal, write the text: `IsEquivalentJsonTo("null")`.
-- A node with a value that JSON does not have, such as `double.NaN`, fails the assertion with the reason.
+- A node that cannot be written as JSON fails the assertion with the reason: one with a value that JSON does not have, such as `double.NaN`, one with a converter that throws, or one that is more than 1000 levels deep.
 - Array items are compared in order, also of a `JsonArray`; `IgnoreArrayOrder()` allows any order.
-- A `JsonDocument` is compared by its `RootElement`, and a `List<JsonNode>` as a JSON array.
+- Pass the `RootElement` of a `JsonDocument`, on either side. A `List<JsonNode>` is compared as a JSON array.
+- A failure that shows an object or array of a node has an emoji in it as its escape: `{"text":"done \uD83D\uDE00"}`.
 - One item of an array: `Assert.That(lines[0])`, or `Assert.That(lines).ItemAt(0).Satisfies(line => line.IsEquivalentJsonTo(expected))`.
 - Await a `Task<JsonNode>` first, as in `Assert.That(await task)`, and call a synchronous delegate that returns a `JsonObject` or `JsonArray`.
 - The expected document can be a `JsonElement` of a `JsonDocument`. Dispose that document after the assertion is awaited.
@@ -747,10 +748,10 @@ What the fix does:
 
 - The test compares the JSON content from then on, so its result can change. A failure shows the path to look at.
 - `IsEquivalentTo` on a `JsonArray` allows any order by default. The fix keeps that with `static options => options.IgnoreArrayOrder()`, which also holds for the arrays inside; leave it out when the order matters. `CollectionOrdering.Matching` becomes the plain call.
-- A `JsonDocument` is compared by its `RootElement`.
-- No fix is offered where the new call would not compile: for a `JsonElement?` (assert on its `Value`), for a `JsonDocument` that can be `null`, that a delegate returns or that `.And` or `.Or` follows, for a `Task<JsonNode>` (await it first), for a result that is used as another type, and when an option such as `IgnoringMember("...")` follows (`IgnorePath` in the options does that). Nor where a comment between the parentheses would be lost, or where the new call would go to an assertion of your own with the same name.
+- For a `JsonDocument` it writes the `RootElement`.
+- No fix is offered where the new call would not compile: for a `JsonElement?` (assert on its `Value`), for a `JsonDocument` that can be `null`, that a delegate returns or that `.And` or `.Or` follows, for a `Task<JsonNode>` (await it first), for a result that is used as another type, and when an option such as `IgnoringMember("...")` follows (`IgnorePath` in the options does that). Nor where a comment between the parentheses would be lost, or where another method would be called: an assertion of your own with the same name, the next assertion after `.And` or `.Or` on a `JsonArray`, or an overload that takes the lambda around the assertion.
 
-Left alone: an expected value that is `null` or `default`, that is no parsed JSON (a `string`, a number, a list), a comparison with a comparer or `Using(...)`, a `JsonObject` with `CollectionOrdering.Matching`, `IsEqualTo` directly after `ItemAt(...)` or `LastItem()`, a `JsonObject` or `JsonArray` that `Member(...)` or a synchronous delegate gives, `IsSameReferenceAs`, and the negative assertions.
+Left alone: an expected value that is `null` or `default`, that is no parsed JSON (a `string`, a number, a list), a comparison with a comparer or `Using(...)`, an ordering that is no constant, a `JsonObject` with `CollectionOrdering.Matching`, `IsEqualTo` directly after `ItemAt(...)`, `LastItem()` or `HasProperty(...)`, a `JsonObject` or `JsonArray` that `Member(...)` or a synchronous delegate gives, `IsSameReferenceAs`, and the negative assertions.
 
 ### JSONA002
 
@@ -766,12 +767,14 @@ await Assert.That(JsonNode.DeepEquals(received, sent)).IsTrue(); // JSONA002
 await Assert.That(received).IsEquivalentJsonTo(sent);            // the fix
 ```
 
-The first argument of `DeepEquals` becomes the asserted value and the second one the expected document. A `string` gets a cast, as in `(JsonNode)"open"`: `DeepEquals` takes it as a JSON string, and the assertion takes a `string` as the text of a document. The result can change in four cases:
+The first argument of `DeepEquals` becomes the asserted value and the second one the expected document. A `string` gets a cast, as in `(JsonNode)"open"`: `DeepEquals` takes it as a JSON string, and the assertion takes a `string` as the text of a document. The result can change in these cases:
 
 - An object of a `JsonElement` that repeats a name: `DeepEquals` counts the properties, so `{"a":1,"a":2}` is not equal to `{"a":2}`. For such a `JsonNode` it throws. `IsEquivalentJsonTo` compares the last one of each name, so there the two are the same.
-- A node made of a .NET value, as in `new JsonObject { ["at"] = DateTimeOffset.UnixEpoch }`: `DeepEquals` compares the values, so it is equal to `"1970-01-01T00:00:00Z"`. `IsEquivalentJsonTo` compares the JSON, where that value is `"1970-01-01T00:00:00+00:00"`. The same goes for a `DateTime`, a `Guid` in upper case, and a `double` or `float` that the other document has with more digits.
+- A node made of a .NET value, as in `new JsonObject { ["at"] = DateTimeOffset.UnixEpoch }`: `DeepEquals` compares the values, so it is equal to `"1970-01-01T00:00:00Z"`. `IsEquivalentJsonTo` compares the JSON, where that value is `"1970-01-01T00:00:00+00:00"`. The same goes for a `DateTime`, a `Guid` in upper case, and a `double`, `float` or `decimal` that the other document has with more digits.
 - Two `NaN` numbers, or two infinite ones, are equal for `DeepEquals` only: JSON does not have them.
 - When the second node was read with `PropertyNameCaseInsensitive`, `DeepEquals` ignores the case of property names.
+- A node that is more than 1000 levels deep fails `IsEquivalentJsonTo`.
+- Half of a surrogate pair in a `string` of a node, as in `"a\uD83D"`, is written as `\uFFFD`, so it is equal to that character for `IsEquivalentJsonTo` only.
 
 After the fix a failure shows values from both documents in the test report. Keep the `bool` check for data that must not be there.
 
@@ -779,7 +782,7 @@ A `DeepEquals` with a `null` argument is left alone. No fix is offered:
 
 - where the awaited result is used, or where `.And` or `.Or` follows: the next assertion would be about the JSON instead of the `bool`;
 - where the test could change a value before the assertion is awaited (`DeepEquals` compares at once): with a call in the reason, as in `.Because(Reason())`, with an extension method of your own after `IsTrue()`, or for an assertion that is kept to await later. A reason that is a constant, a `string` local or parameter, or an interpolated string of simple values is fine;
-- where the second value is a `DateTime` or a `DateTimeOffset`, or where the check is in a lambda and something can read its result, as in `Assert.That(async () => await ...).IsEqualTo(true)` or in a method of your own that takes a `Func<Task<T>>`;
+- where the second value is a `DateTime` or a `DateTimeOffset`, or where the check is in a lambda and something can read its result, as in `Assert.That(async () => await ...).IsEqualTo(true)`, in a method of your own that takes a `Func<Task<T>>`, or in one with an overload for the new result;
 - where named arguments have the second value first, for a value of a type that converts to a `string` as well as to a `JsonNode`, where a comment would be lost, or where the new call would go to an assertion of your own with the same name.
 
 ### Configuring the rules

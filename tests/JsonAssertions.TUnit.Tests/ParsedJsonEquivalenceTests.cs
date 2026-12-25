@@ -220,18 +220,39 @@ internal sealed class ParsedJsonEquivalenceTests
         await Assert.That(pointer!.Message).Contains("but the value is not valid JSON: ", StringComparison.Ordinal);
     }
 
-    /// <summary>A failure on a node that cannot be written keeps the exception of the converter, whichever side the node is on:
-    /// its stack trace shows where the converter threw.</summary>
-    /// <param name="throwsJsonException">Whether the converter throws a <see cref="JsonException"/> of its own.</param>
+    /// <summary>The exceptions of a converter that cannot write its value.</summary>
+    /// <returns>The exceptions.</returns>
+    public static IEnumerable<Func<Exception>> ConverterExceptions()
+    {
+        yield return static () => new InvalidOperationException("no ids today");
+        yield return static () => new JsonException("no ids today");
+        yield return static () => new FormatException("no ids today");
+        yield return static () => new KeyNotFoundException("no ids today");
+    }
+
+    /// <summary>A converter that is canceled ends the assertion with that exception, not with a failure.</summary>
     /// <param name="cancellationToken">The test's token.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task ConverterThatThrows_IsTheInnerException(bool throwsJsonException, CancellationToken cancellationToken)
+    public async Task ConverterThatIsCanceled_IsNoFailure(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Exception thrown = throwsJsonException ? new JsonException("no ids today") : new InvalidOperationException("no ids today");
+        var node = JsonValue.Create(Guid.Empty, JsonMetadataServices.CreateValueInfo<Guid>(new JsonSerializerOptions { TypeInfoResolver = JsonTypeInfoResolver.Combine() }, new BrokenConverter(new OperationCanceledException())));
+
+        await Assert.That(async () => await Assert.That(node).IsEquivalentJsonTo("1")).ThrowsExactly<OperationCanceledException>();
+    }
+
+    /// <summary>A failure on a node that cannot be written keeps the exception of the converter, whichever side the node is on:
+    /// its stack trace shows where the converter threw.</summary>
+    /// <param name="thrown">What the converter throws: also a <see cref="JsonException"/> of its own, or an exception that has
+    /// nothing to do with JSON.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodDataSource(nameof(ConverterExceptions))]
+    public async Task ConverterThatThrows_IsTheInnerException(Exception thrown, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var node = JsonValue.Create(Guid.Empty, JsonMetadataServices.CreateValueInfo<Guid>(new JsonSerializerOptions { TypeInfoResolver = JsonTypeInfoResolver.Combine() }, new BrokenConverter(thrown)));
 
         var actual = await Assert.That(async () => await Assert.That(node).IsEquivalentJsonTo("1")).Throws<AssertionException>();
@@ -312,6 +333,21 @@ internal sealed class ParsedJsonEquivalenceTests
         await Assert.That(async () => await Assert.That(Nested(1)).IsEquivalentJsonTo(Nested(2))).Throws<AssertionException>();
 
         static JsonNode Nested(int value) => Enumerable.Range(0, 200).Aggregate((JsonNode)value, static (inner, _) => new JsonArray(inner));
+    }
+
+    /// <summary>A node with as many levels as can be written is compared, in either way to compare arrays.</summary>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task DeepestNode_IsCompared(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await Assert.That(Arrays(1000)).IsEquivalentJsonTo(Arrays(1000));
+        await Assert.That(Objects(1000)).IsEquivalentJsonTo(Objects(1000));
+
+        static JsonNode Arrays(int count) => Enumerable.Range(0, count).Aggregate((JsonNode)1, static (inner, _) => new JsonArray(inner));
+        static JsonNode Objects(int count) => Enumerable.Range(0, count).Aggregate((JsonNode)1, static (inner, _) => new JsonObject { ["a"] = inner });
     }
 
     /// <summary>A list is written as deep as a node: also with a value whose converter writes more levels than the serializer

@@ -30,6 +30,14 @@ internal static class AssertionChain
             .OfType<SimpleNameSyntax>()
             .Where(name => name.SpanStart >= call.Span.End);
 
+    /// <summary>Gets the calls in a chain after the first <c>And</c> or <c>Or</c> that follows a call.</summary>
+    /// <param name="call">The call.</param>
+    /// <returns>The calls, from the inside out.</returns>
+    public static IEnumerable<InvocationExpressionSyntax> NextAssertions(SyntaxNode call)
+        => Parts(call)
+            .SkipWhile(static part => part is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name } || !IsNextAssertion(name))
+            .OfType<InvocationExpressionSyntax>();
+
     /// <summary>Whether a member starts the next assertion on the same value.</summary>
     /// <param name="name">The name of the member.</param>
     /// <returns>Whether it does.</returns>

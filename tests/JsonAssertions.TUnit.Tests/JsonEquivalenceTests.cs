@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using JsonAssertions;
@@ -75,5 +77,72 @@ internal sealed class JsonEquivalenceTests
         var options = new JsonEquivalenceOptions().IgnorePath("a").IgnoreArrayOrder();
         await Assert.That(options.IgnoredPaths).Contains("a");
         await Assert.That(options.IgnoreArrayOrderEnabled).IsTrue();
+    }
+
+    /// <summary>A property whose name has a dot or a bracket, or is empty, is not the one that an ignored path leads to, and
+    /// neither is what it holds: no path can name it.</summary>
+    /// <param name="path">The ignored path.</param>
+    /// <param name="nested">A document where the path leads to a value.</param>
+    /// <param name="name">The name of the other property.</param>
+    /// <param name="value">What that one holds, with <c>#</c> for the value that differs.</param>
+    /// <param name="different">The path of the difference.</param>
+    /// <param name="ct">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("user.name", "\"user\":{\"name\":1}", "user.name", "#", "user.name")]
+    [Arguments("user.name.first", "\"user\":{\"name\":{\"first\":1}}", "user.name", "{\"first\":#}", "user.name.first")]
+    [Arguments("lines[0]", "\"lines\":[1]", "lines[0]", "#", "lines[0]")]
+    [Arguments("id", "\"id\":1", "", "{\"id\":#}", "id")]
+    public async Task IgnoredPath_IsNotAPropertyWithThatName(string path, string nested, string name, string value, string different, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var options = new JsonEquivalenceOptions().IgnorePath(path);
+
+        await Assert.That(JsonEquivalence.Compare(Document("7"), Document("7"), options)).IsNull();
+        await Assert.That(JsonEquivalence.Compare(Document("7"), Document("8"), options)).Member(static difference => difference.Path, found => found.IsEqualTo(different));
+        await Assert.That(JsonEquivalence.ContainsAll(Document("7"), Document("8"), options)).HasSingleItem();
+        await Assert.That(JsonEquivalence.Compare($"{{{nested}}}", Document("7"), options)).Member(static difference => difference.Kind, static kind => kind.IsEqualTo(JsonDifferenceKind.UnexpectedProperty));
+
+        string Document(string number) => $"{{{nested},\"{name}\":{value.Replace("#", number, StringComparison.Ordinal)}}}";
+    }
+
+    /// <summary>Elements that are nested deeper than the stack allows give an exception. A stack overflow would end the test
+    /// process. The thread has a small stack, so that fewer levels are enough.</summary>
+    /// <param name="ignoresArrayOrder">Whether items may be in any order.</param>
+    /// <param name="ct">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ElementsDeeperThanTheStack_Throw(bool ignoresArrayOrder, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const int Levels = 2_000;
+        using var document = JsonDocument.Parse(new string('[', Levels) + new string(']', Levels), new JsonDocumentOptions { MaxDepth = Levels });
+        var element = document.RootElement;
+        var options = ignoresArrayOrder ? new JsonEquivalenceOptions().IgnoreArrayOrder() : new JsonEquivalenceOptions();
+
+        await Assert.That(() => OnASmallStackAsync(() => _ = JsonEquivalence.Compare(element, element, options))).ThrowsExactly<InsufficientExecutionStackException>();
+        await Assert.That(() => OnASmallStackAsync(() => _ = JsonEquivalence.ContainsAll(element, element, options))).ThrowsExactly<InsufficientExecutionStackException>();
+
+        static Task OnASmallStackAsync(Action compare)
+        {
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            new Thread(Run, maxStackSize: 256 * 1024) { IsBackground = true }.Start();
+            return completion.Task;
+
+            void Run()
+            {
+                try
+                {
+                    compare();
+                    completion.SetResult();
+                }
+                catch (InsufficientExecutionStackException exception)
+                {
+                    completion.SetException(exception);
+                }
+            }
+        }
     }
 }

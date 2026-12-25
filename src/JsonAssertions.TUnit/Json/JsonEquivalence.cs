@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
@@ -21,6 +22,9 @@ namespace JsonAssertions;
 public static class JsonEquivalence
 {
     private const int MaxRenderedLength = 200;
+
+    /// <summary>The ignored paths for a property that no path can name.</summary>
+    private static readonly HashSet<string> NoPaths = new(StringComparer.Ordinal);
 
     /// <summary>Compares two JSON document strings for structural equivalence.</summary>
     /// <param name="expected">The expected JSON document text.</param>
@@ -50,6 +54,8 @@ public static class JsonEquivalence
     /// <exception cref="ArgumentException"><paramref name="expected"/> or <paramref name="actual"/> is
     /// <see langword="default"/>, which holds no JSON value: two default elements would otherwise compare as
     /// equivalent.</exception>
+    /// <exception cref="InsufficientExecutionStackException">Both elements are nested deeper than the stack of the thread
+    /// allows, which takes more than a thousand levels.</exception>
     public static JsonDifference? Compare(JsonElement expected, JsonElement actual, JsonEquivalenceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -91,6 +97,8 @@ public static class JsonEquivalence
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="expected"/> or <paramref name="actual"/> is
     /// <see langword="default"/>, which holds no JSON value: two default elements would otherwise match.</exception>
+    /// <exception cref="InsufficientExecutionStackException">Both elements are nested deeper than the stack of the thread
+    /// allows, which takes more than a thousand levels.</exception>
     public static IReadOnlyList<JsonDifference> ContainsAll(JsonElement expected, JsonElement actual, JsonEquivalenceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -153,6 +161,8 @@ public static class JsonEquivalence
     private static JsonDifference? CompareElement(
         JsonElement expected, JsonElement actual, string path, JsonEquivalenceOptions options, HashSet<string> ignored, bool subset, List<JsonDifference>? sink)
     {
+        // Each level of the documents is a call; a stack overflow would end the test process.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (ignored.Contains(path))
         {
             return null;
@@ -230,15 +240,21 @@ public static class JsonEquivalence
         JsonProperty property, JsonElement actual, string path, JsonEquivalenceOptions options, HashSet<string> ignored, bool subset, List<JsonDifference>? sink)
     {
         var childPath = ChildPath(path, property.Name);
-        if (ignored.Contains(childPath))
+        var ignoredHere = IgnoredFor(property, ignored);
+        if (ignoredHere.Contains(childPath))
         {
             return null;
         }
 
         return actual.TryGetProperty(property.Name, out var actualValue)
-            ? CompareElement(property.Value, actualValue, childPath, options, ignored, subset, sink)
+            ? CompareElement(property.Value, actualValue, childPath, options, ignoredHere, subset, sink)
             : Report(new JsonDifference(childPath, JsonDifferenceKind.MissingProperty, RenderValue(property.Value), "absent"), sink);
     }
+
+    /// <summary>The ignored paths that can be the one of <paramref name="property"/> or of a value in it: none when no path
+    /// can have its name, as its path then reads like that of another property.</summary>
+    private static HashSet<string> IgnoredFor(JsonProperty property, HashSet<string> ignored)
+        => JsonPath.IsSegment(property.Name) ? ignored : NoPaths;
 
     /// <summary>The properties of <paramref name="element"/> with a repeated name reduced to its last occurrence, in
     /// document order, as <see cref="JsonElement.TryGetProperty(string, out JsonElement)"/> reads the name. Comparing
@@ -277,7 +293,7 @@ public static class JsonEquivalence
         foreach (var property in LastOccurrences(actual))
         {
             var childPath = ChildPath(path, property.Name);
-            if (!ignored.Contains(childPath) && !expected.TryGetProperty(property.Name, out _))
+            if (!IgnoredFor(property, ignored).Contains(childPath) && !expected.TryGetProperty(property.Name, out _))
             {
                 var unexpected = Report(new JsonDifference(childPath, JsonDifferenceKind.UnexpectedProperty, "absent", RenderValue(property.Value)), sink);
                 if (unexpected is not null)

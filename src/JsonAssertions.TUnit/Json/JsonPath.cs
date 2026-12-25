@@ -147,6 +147,13 @@ public static class JsonPath
     /// <exception cref="ArgumentException"><paramref name="path"/> is malformed; see <see cref="Resolve"/>.</exception>
     internal static void Validate(string path) => _ = Parse(path);
 
+    /// <summary>Whether a path can have <paramref name="name"/> as a segment: it is not empty and has no <c>.</c> and no
+    /// <c>[</c>. In a joined path such as <c>a.b</c> the name <c>a.b</c> looks like the property <c>b</c> of <c>a</c>, so
+    /// what matches the paths of an option against a document asks this first.</summary>
+    /// <param name="name">The name of a property.</param>
+    /// <returns>Whether it can.</returns>
+    internal static bool IsSegment(string name) => name.Length > 0 && !name.AsSpan().ContainsAny('.', '[');
+
     /// <summary>Checks each of <paramref name="paths"/> against the grammar without navigating, for assertions that
     /// take several paths in a parameter named <c>paths</c>. An error names the element by its index, such as
     /// <c>paths[1]</c>; the <c>[*]</c> wildcard is allowed.</summary>
