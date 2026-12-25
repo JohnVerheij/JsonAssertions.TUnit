@@ -291,6 +291,36 @@ internal sealed class JsonComparisonAnalyzerTests
         await Assert.That(await AnalyzerHarness.FixTitlesAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEmpty();
     }
 
+    /// <summary>No fix is offered where the new call would be an assertion of the test with the same name: it can compare
+    /// something else. One on another type does not get the call.</summary>
+    /// <param name="statement">The assertion.</param>
+    /// <param name="type">The type that the assertion of the test is on.</param>
+    /// <param name="fixes">How many fixes there are.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("await Assert.That(node).IsEqualTo(node);", "JsonNode", 0)]
+    [Arguments("await Assert.That(document).IsEqualTo(document);", "JsonElement", 0)]
+    [Arguments("await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue();", "JsonNode", 0)]
+    [Arguments("await Assert.That(node).IsEqualTo(node);", "JsonElement", 1)]
+    [Arguments("await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue();", "JsonElement", 1)]
+    public async Task Fix_AssertionOfTheTestWithTheSameName_IsNotUsed(string statement, string type, int fixes, CancellationToken cancellationToken)
+    {
+        var source = Snippet(statement) + $$"""
+
+
+            public static class OwnAssertions
+            {
+                public static Assertion<{{type}}> IsEquivalentJsonTo(this IAssertionSource<{{type}}> source, {{type}}? expected) => throw new NotSupportedException();
+            }
+            """;
+        var (errors, diagnostics, _) = await AnalyzerHarness.AnalyzeAsync(new JsonComparisonAnalyzer(), source, cancellationToken);
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(diagnostics).HasSingleItem();
+        await Assert.That(await AnalyzerHarness.FixTitlesAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).Count().IsEqualTo(fixes);
+    }
+
     /// <summary>No fix is offered next to a call that does not compile, not even when the call would compile with it: the
     /// call reads the value of the lambda.</summary>
     [Test]

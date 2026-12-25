@@ -92,7 +92,8 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// <param name="call">The call.</param>
     /// <param name="operation">The call as an operation.</param>
     /// <param name="comparison">What the call compares.</param>
-    /// <returns>Whether every comment and directive is kept, and no document can be <see langword="null"/>.</returns>
+    /// <returns>Whether every comment and directive is kept, no document can be <see langword="null"/>, and the new call is
+    /// one of <c>IsEquivalentJsonTo</c>.</returns>
     private bool AddComparison(InvocationExpressionSyntax call, IInvocationOperation operation, ParsedJsonComparison comparison)
     {
         var expected = Written(comparison.Expected);
@@ -111,8 +112,18 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
             Edit(document, RootElement);
         }
 
-        return canRead && !HasCommentOutside(call.ArgumentList, expected.FullSpan);
+        return canRead && !HasCommentOutside(call.ArgumentList, expected.FullSpan) && NewAssertion(call) is not null;
     }
+
+    /// <summary>Gets the assertion that a call becomes with these edits.</summary>
+    /// <param name="call">The call to rewrite.</param>
+    /// <returns>This package's <c>IsEquivalentJsonTo</c>, or <see langword="null"/> when the call does not compile or is one
+    /// of another assertion with that name, such as one of the test: that one can compare something else.</returns>
+    private IMethodSymbol? NewAssertion(InvocationExpressionSyntax call)
+        => model.GetSpeculativeSymbolInfo(call.SpanStart, call.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol is IMethodSymbol assertion
+            && symbols.IsOfThisPackage(assertion)
+                ? assertion
+                : null;
 
     /// <summary>Adds the edits for <c>IsTrue()</c> after <c>DeepEquals</c>: the assertion is on the first of the two values,
     /// and the second is its argument.</summary>
@@ -152,8 +163,7 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     private bool ComparesTheSame(InvocationExpressionSyntax call, IInvocationOperation deepEquals)
     {
         var end = deepEquals.Syntax.Span.End;
-        var rewritten = model.GetSpeculativeSymbolInfo(call.SpanStart, call.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol;
-        return rewritten is IMethodSymbol assertion
+        return NewAssertion(call) is { } assertion
             && SymbolEqualityComparer.Default.Equals(assertion.Parameters[0].Type, deepEquals.TargetMethod.Parameters[1].Type)
             && AssertionChain.Whole(call).DescendantNodes(node => !(node is ArgumentSyntax && node.SpanStart >= end)).OfType<ArgumentSyntax>()
                 .Where(argument => argument.SpanStart >= end)

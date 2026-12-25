@@ -43,12 +43,17 @@ internal sealed class JsonSymbols
     /// <summary>TUnit's <c>IAssertionSource</c>, which holds the asserted value.</summary>
     private readonly INamedTypeSymbol? _source;
 
+    /// <summary>The assembly of this package, JsonAssertions.TUnit.</summary>
+    private readonly IAssemblySymbol _package;
+
     /// <summary>Resolves the symbols.</summary>
     /// <param name="compilation">The compilation being analyzed.</param>
     /// <param name="node"><c>JsonNode</c>.</param>
-    private JsonSymbols(Compilation compilation, INamedTypeSymbol node)
+    /// <param name="package">The assembly of this package.</param>
+    private JsonSymbols(Compilation compilation, INamedTypeSymbol node, IAssemblySymbol package)
     {
         _node = node;
+        _package = package;
         _element = compilation.GetTypeByMetadataName("System.Text.Json.JsonElement");
         _document = compilation.GetTypeByMetadataName("System.Text.Json.JsonDocument");
         _array = compilation.GetTypeByMetadataName("System.Text.Json.Nodes.JsonArray");
@@ -65,9 +70,9 @@ internal sealed class JsonSymbols
     /// <returns>The symbols, or <see langword="null"/> when the compilation cannot call <c>IsEquivalentJsonTo</c>: it does
     /// not reference JsonAssertions.TUnit or System.Text.Json.</returns>
     public static JsonSymbols? Create(Compilation compilation)
-        => compilation.GetTypeByMetadataName("JsonAssertions.TUnit.JsonEquivalenceAssertions") is not null
+        => compilation.GetTypeByMetadataName("JsonAssertions.TUnit.JsonEquivalenceAssertions") is { } assertions
             && compilation.GetTypeByMetadataName("System.Text.Json.Nodes.JsonNode") is { } node
-                ? new JsonSymbols(compilation, node)
+                ? new JsonSymbols(compilation, node, assertions.ContainingAssembly)
                 : null;
 
     /// <summary>Whether two symbols are the same symbol.</summary>
@@ -122,6 +127,11 @@ internal sealed class JsonSymbols
     /// <returns>Whether it is.</returns>
     public bool IsLibraryCode(ISymbol? member)
         => Is(member?.ContainingAssembly, _assert!.ContainingAssembly) || Is(member?.ContainingAssembly, _runtime);
+
+    /// <summary>Whether a method is one of this package. A test can have an assertion with the same name.</summary>
+    /// <param name="method">The method.</param>
+    /// <returns>Whether it is.</returns>
+    public bool IsOfThisPackage(IMethodSymbol method) => Is(method.ContainingAssembly, _package);
 
     /// <summary>Gets the type of the value that a nullable value type holds.</summary>
     /// <param name="type">The type.</param>
