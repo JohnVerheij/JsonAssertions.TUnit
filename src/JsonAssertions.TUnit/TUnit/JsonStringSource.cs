@@ -21,15 +21,23 @@ internal static class JsonStringSource
     /// parse error if <paramref name="json"/> is not valid JSON.
     /// </summary>
     public static AssertionResult Assert(string json, Func<JsonElement, AssertionResult> assert)
+        => Assert(() => JsonText.Parse(json), assert);
+
+    /// <summary>
+    /// Invokes <paramref name="assert"/> against the root element of the document that
+    /// <paramref name="read"/> gives. Returns the assertion's result, or a failed result that says why
+    /// there is no document, with the exception that writing a node threw.
+    /// </summary>
+    public static AssertionResult Assert(Func<JsonDocument> read, Func<JsonElement, AssertionResult> assert)
     {
         JsonDocument document;
         try
         {
-            document = JsonText.Parse(json);
+            document = read();
         }
         catch (JsonException exception)
         {
-            return AssertionResult.Failed(JsonFailureMessage.ParseFailure(exception));
+            return AssertionResult.Failed(JsonFailureMessage.ParseFailure(exception), exception.InnerException);
         }
 
         using (document)

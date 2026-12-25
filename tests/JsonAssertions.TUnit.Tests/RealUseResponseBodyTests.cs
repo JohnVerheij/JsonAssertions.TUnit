@@ -172,8 +172,8 @@ internal sealed class RealUseResponseBodyTests
     public async Task TokenCanceledDuringTheRead_SaysTheResponseBodyReadWasCanceled(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var bound = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream()) };
+        using var bound = new CancellationTokenSource();
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new CanceledWhileReadingStream(bound)) };
 
         var ex = await Assert.That(async () => await Assert.That(response).HasJsonProperty("user", bound.Token))
             .Throws<OperationCanceledException>();

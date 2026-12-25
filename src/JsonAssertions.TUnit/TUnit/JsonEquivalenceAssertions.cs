@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using JsonAssertions;
 using TUnit.Assertions.Attributes;
 using TUnit.Assertions.Core;
@@ -15,7 +16,8 @@ namespace JsonAssertions.TUnit;
 /// method is generated into a TUnit assertion chain via the <c>[GenerateAssertion]</c> source
 /// generator and delegates to <see cref="JsonEquivalence"/> in the framework-agnostic core. Both a
 /// JSON <see cref="string"/> and a <see cref="JsonElement"/> are accepted as the asserted value; the
-/// expected document is supplied as a JSON <see cref="string"/>.
+/// expected document is supplied as a JSON <see cref="string"/>. The forms on a <see cref="JsonNode"/> and
+/// those with a parsed expected document are extensions of <c>Assert.That(...)</c> only.
 /// </summary>
 public static class JsonEquivalenceAssertions
 {
@@ -63,31 +65,70 @@ public static class JsonEquivalenceAssertions
         return JsonElementSource.Assert(actual, root => CompareAgainst(root, expected, options));
     }
 
-    private static JsonEquivalenceOptions BuildOptions(Action<JsonEquivalenceOptions>? configure)
+    /// <summary>Builds the comparison options, applying the optional configure callback.</summary>
+    /// <param name="configure">The optional configurator.</param>
+    /// <returns>The built options.</returns>
+    internal static JsonEquivalenceOptions BuildOptions(Action<JsonEquivalenceOptions>? configure)
     {
         var options = new JsonEquivalenceOptions();
         configure?.Invoke(options);
         return options;
     }
 
-    private static AssertionResult CompareAgainst(JsonElement actual, string expected, JsonEquivalenceOptions options)
+    /// <summary>Compares a document with an expected JSON text. A text that is not JSON gives a failure that says so.</summary>
+    /// <param name="actual">The actual document.</param>
+    /// <param name="expected">The expected document text.</param>
+    /// <param name="options">The comparison options.</param>
+    /// <returns>The assertion result.</returns>
+    internal static AssertionResult CompareAgainst(JsonElement actual, string expected, JsonEquivalenceOptions options)
+        => CompareAgainst(actual, () => JsonText.Parse(expected), options);
+
+    /// <summary>Compares a document with an expected one that still has to be read. One that has no JSON gives a failure that
+    /// says so, with the exception that writing a node threw.</summary>
+    /// <param name="actual">The actual document.</param>
+    /// <param name="read">Reads the expected document.</param>
+    /// <param name="options">The comparison options.</param>
+    /// <returns>The assertion result.</returns>
+    private static AssertionResult CompareAgainst(JsonElement actual, Func<JsonDocument> read, JsonEquivalenceOptions options)
     {
         JsonDocument expectedDocument;
         try
         {
-            expectedDocument = JsonText.Parse(expected);
+            expectedDocument = read();
         }
         catch (JsonException exception)
         {
-            return AssertionResult.Failed(JsonFailureMessage.ExpectedParseFailure(exception));
+            return AssertionResult.Failed(JsonFailureMessage.ExpectedParseFailure(exception), exception.InnerException);
         }
 
         using (expectedDocument)
         {
-            var difference = JsonEquivalence.Compare(expectedDocument.RootElement, actual, options);
-            return difference is null
-                ? AssertionResult.Passed
-                : AssertionResult.Failed(JsonFailureMessage.EquivalenceMismatch(difference));
+            return CompareAgainst(actual, expectedDocument.RootElement, options);
         }
+    }
+
+    /// <summary>Compares a document with an expected node.</summary>
+    /// <param name="actual">The actual document.</param>
+    /// <param name="expected">The expected node; <see langword="null"/> counts as the JSON value null.</param>
+    /// <param name="options">The comparison options.</param>
+    /// <returns>The assertion result.</returns>
+    internal static AssertionResult CompareAgainst(JsonElement actual, JsonNode? expected, JsonEquivalenceOptions options)
+        => CompareAgainst(actual, () => JsonNodeText.Parse(expected), options);
+
+    /// <summary>Compares a document with an expected one. A <see langword="default"/> element gives a failure that says so.</summary>
+    /// <param name="actual">The actual document.</param>
+    /// <param name="expected">The expected document.</param>
+    /// <param name="options">The comparison options.</param>
+    /// <returns>The assertion result.</returns>
+    internal static AssertionResult CompareAgainst(JsonElement actual, JsonElement expected, JsonEquivalenceOptions options)
+    {
+        if (expected.ValueKind is JsonValueKind.Undefined)
+        {
+            return AssertionResult.Failed(JsonFailureMessage.ExpectedDefaultElement);
+        }
+
+        return JsonEquivalence.Compare(expected, actual, options) is { } difference
+            ? AssertionResult.Failed(JsonFailureMessage.EquivalenceMismatch(difference))
+            : AssertionResult.Passed;
     }
 }

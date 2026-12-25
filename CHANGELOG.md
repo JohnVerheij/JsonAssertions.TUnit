@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-25: parsed JSON on both sides, the first analyzers
+
+### Added
+
+- **`IsEquivalentJsonTo`** also asserts on a `JsonNode`, `JsonObject` or `JsonArray`, and also takes the expected document as a `JsonElement` or `JsonNode`, all with the same options and the same failure as the text form. A `null` node is the JSON value `null`.
+- **`JSONA001`** (warning, with a code fix): `IsEqualTo` or `IsEquivalentTo` with parsed JSON on both sides. Use `IsEquivalentJsonTo`: it compares the JSON content and shows the path of the first difference. A build that treats warnings as errors fails on the rule until the call is changed or `.editorconfig` gives it another severity.
+- **`JSONA002`** (information, with a code fix): `IsTrue()` on the result of `JsonNode.DeepEquals` or `JsonElement.DeepEquals`. `IsEquivalentJsonTo` shows the path of the first difference.
+
 ## [0.11.2] - 2026-12-25: failures keep the exception that caused them
 
 ### Changed
@@ -321,6 +329,7 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 Both namespaces ship in the single `JsonAssertions.TUnit` assembly. The two-namespace split keeps the same consumer feel as the rest of the assertion family (a framework-agnostic core plus a TUnit adapter) and future-proofs a package split if the bare `JsonAssertions` identifier ever becomes available.
 
 [unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.2...HEAD
+[0.12.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.10.0...v0.11.0

@@ -10,12 +10,14 @@
 -->
 <Configuration>
   <CodeCoverage>
-    <!-- Only instrument the production assembly. Test DLLs and third-party packages are
-         out of scope for coverage accounting. The single JsonAssertions.TUnit assembly
-         carries both the JsonAssertions core namespace and the JsonAssertions.TUnit
-         adapter namespace. -->
+    <!-- Only instrument the production assemblies. Test DLLs and third-party packages are
+         out of scope for coverage accounting. The JsonAssertions.TUnit assembly carries both
+         the JsonAssertions core namespace and the JsonAssertions.TUnit adapter namespace; the
+         analyzers and their code fixes have an assembly each. -->
     <ModulePaths>
       <Include>
+        <ModulePath>.*JsonAssertions\.Analyzers\.dll$</ModulePath>
+        <ModulePath>.*JsonAssertions\.CodeFixes\.dll$</ModulePath>
         <ModulePath>.*JsonAssertions\.TUnit\.dll$</ModulePath>
       </Include>
     </ModulePaths>
