@@ -31,6 +31,10 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// <c>DeepEquals</c>, or the root element instead of the <c>JsonDocument</c>.</summary>
     private bool _changesValue;
 
+    /// <summary>Whether the values are compared later than before: <c>DeepEquals</c> compares them where it is called, the
+    /// assertion where it is awaited.</summary>
+    private bool _comparesLater;
+
     /// <summary>Gets the nodes to replace.</summary>
     public IEnumerable<SyntaxNode> Nodes => _edits.Keys;
 
@@ -78,7 +82,7 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
         rewrite.Edit(member.Name, static name => SyntaxFactory.IdentifierName(AssertionName).WithTriviaFrom(name));
         var isComplete = ParsedJsonComparison.Read(operation, symbols) is { } comparison
             ? rewrite.AddComparison(call, operation, comparison, symbols)
-            : rewrite.AddDeepEquals(call, DeepEqualsAssertion.Read(operation, symbols)!);
+            : rewrite.AddDeepEquals(call, DeepEqualsAssertion.Read(operation, symbols)!, symbols);
         return isComplete && rewrite.Compiles(call) ? rewrite : null;
     }
 
@@ -114,9 +118,10 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// and the second is its argument.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
     /// <param name="assertion">The assertion.</param>
-    /// <returns>Whether every comment and directive is kept, and the values are still read in the order of the test: named
-    /// arguments can have the second one first.</returns>
-    private bool AddDeepEquals(InvocationExpressionSyntax call, DeepEqualsAssertion assertion)
+    /// <param name="symbols">The JSON types.</param>
+    /// <returns>Whether every comment and directive is kept, the values are still read in the order of the test (named
+    /// arguments can have the second one first), and the same two are compared.</returns>
+    private bool AddDeepEquals(InvocationExpressionSyntax call, DeepEqualsAssertion assertion, JsonSymbols symbols)
     {
         var deepEquals = assertion.DeepEquals.Syntax;
         var actual = Written(assertion.Actual).Expression;
@@ -130,10 +135,48 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
         });
         Edit(call.ArgumentList, list => list.AddArguments(SyntaxFactory.Argument(expectedNode)));
         _changesValue = true;
+        _comparesLater = true;
         return actual.SpanStart < expected.SpanStart
             && !HasCommentOutside(deepEquals, actual.Span, expected.Span)
-            && !HasCommentOutside(call.ArgumentList);
+            && !HasCommentOutside(call.ArgumentList)
+            && JsonSymbols.Written(assertion.Expected.Value).Type is var type
+            && (type is null || !symbols.IsMoment(type))
+            && ComparesTheSame(call, assertion.DeepEquals);
     }
+
+    /// <summary>Whether the assertion compares the same two values as <c>DeepEquals</c>. It has an overload for the text of a
+    /// document, which an expected value that converts to a <see langword="string"/> as well would go to, and an argument
+    /// after <c>DeepEquals</c> can change one of the values before the assertion is awaited.</summary>
+    /// <param name="call">The call of <c>IsTrue</c>.</param>
+    /// <param name="deepEquals">The call of <c>DeepEquals</c>.</param>
+    /// <returns>Whether it does.</returns>
+    private bool ComparesTheSame(InvocationExpressionSyntax call, IInvocationOperation deepEquals)
+    {
+        var end = deepEquals.Syntax.Span.End;
+        var rewritten = model.GetSpeculativeSymbolInfo(call.SpanStart, call.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol;
+        return rewritten is IMethodSymbol assertion
+            && SymbolEqualityComparer.Default.Equals(assertion.Parameters[0].Type, deepEquals.TargetMethod.Parameters[1].Type)
+            && AssertionChain.Whole(call).DescendantNodes(node => !(node is ArgumentSyntax && node.SpanStart >= end)).OfType<ArgumentSyntax>()
+                .Where(argument => argument.SpanStart >= end)
+                .All(argument => HasNoEffect(model.GetOperation(argument.Expression, cancellationToken)));
+    }
+
+    /// <summary>Whether getting a value runs no code of the test: a constant, a local, a parameter, or a text made of
+    /// them.</summary>
+    /// <param name="value">The value.</param>
+    /// <returns>Whether it does not.</returns>
+    private static bool HasNoEffect(IOperation? value)
+        => value is { ConstantValue.HasValue: true } or ILocalReferenceOperation or IParameterReferenceOperation
+            || (value is IInterpolatedStringOperation text
+                && text.Parts.OfType<IInterpolationOperation>().All(static part => HasNoEffect(part.Expression) && HasOwnText(part.Expression)));
+
+    /// <summary>Whether the text of a value comes from .NET itself: a <see langword="string"/>, a number, a
+    /// <see langword="char"/> or a <see langword="bool"/>. The <c>ToString()</c> of another type is code that can do
+    /// anything.</summary>
+    /// <param name="value">The value.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool HasOwnText(IOperation value)
+        => value.Type!.SpecialType is >= SpecialType.System_Boolean and <= SpecialType.System_String;
 
     /// <summary>Gets an argument as it is written. Its operation knows only the value, which leaves out the <c>!</c> or the
     /// parentheses around it.</summary>
@@ -184,10 +227,51 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
             return false;
         }
 
-        var result = chain.Parent as AwaitExpressionSyntax ?? chain;
-        return IsUnused(result)
-            || (CallWithLambda(result) is { } outer ? Compiles(outer) : IsConvertible(result));
+        return CanBeUsed(chain.Parent as AwaitExpressionSyntax ?? chain);
     }
+
+    /// <summary>Whether the place of an expression can still use it with these edits.</summary>
+    /// <param name="result">The expression.</param>
+    /// <returns>Whether it can: also when nothing uses it.</returns>
+    private bool CanBeUsed(ExpressionSyntax result)
+        => IsUnused(result)
+            || (!(_comparesLater && IsKept(result)) && (CallWithLambda(result) is { } outer ? Compiles(outer) && TakesTheNewValue(outer, result) : IsConvertible(result)));
+
+    /// <summary>Whether a call that takes a lambda does the same when the value of the lambda is another one: it is still the
+    /// same overload, and nothing reads the value. A method with a type parameter for it, such as <c>Assert.That</c> or
+    /// <c>Task.Run</c>, only hands it on, and the checks on an exception do not look at it. A method that takes an
+    /// <see langword="object"/> or a <c>JsonNode</c> can do anything with it.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="value">The result of the lambda.</param>
+    /// <returns>Whether it does.</returns>
+    private bool TakesTheNewValue(InvocationExpressionSyntax call, ExpressionSyntax value)
+    {
+        if (!_changesValue)
+        {
+            return true;
+        }
+
+        var before = model.GetSymbolInfo(call, cancellationToken).Symbol;
+        var after = model.GetSpeculativeSymbolInfo(call.SpanStart, call.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol;
+        return SymbolEqualityComparer.Default.Equals(Definition(before), Definition(after))
+            && (value is not AwaitExpressionSyntax || !SymbolEqualityComparer.Default.Equals(before, after))
+            && AssertionChain.NamesAfter(call).Take(1).All(static name => name.StartsWith("Throws", StringComparison.Ordinal));
+    }
+
+    /// <summary>Gets a method without the types it is called with.</summary>
+    /// <param name="method">The method, or <see langword="null"/> for a call that does not compile.</param>
+    /// <returns>Its definition, or <see langword="null"/>.</returns>
+    private static ISymbol? Definition(ISymbol? method) => method?.OriginalDefinition;
+
+    /// <summary>Whether an expression is an assertion that has not run yet, so that the test can change the values before it
+    /// does. A <c>Task</c>, as <c>AssertAsync()</c> returns, has compared them.</summary>
+    /// <param name="result">The expression.</param>
+    /// <returns>Whether it is.</returns>
+    private bool IsKept(ExpressionSyntax result)
+        => result is not AwaitExpressionSyntax
+            && !model.Compilation.HasImplicitConversion(
+                model.GetTypeInfo(result, cancellationToken).Type,
+                model.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task"));
 
     /// <summary>Gets the call that takes the lambda an expression is the result of, as in
     /// <c>Satisfy(item => item.IsEqualTo(node))</c>. The type of the lambda can decide what that call returns.</summary>

@@ -211,7 +211,7 @@ internal sealed class ParsedJsonEquivalenceTests
         await Assert.That(expected!.Message).Contains("but the expected document is not valid JSON: .NET number values", StringComparison.Ordinal);
 
         var properties = await Assert.That(async () => await Assert.That(twice).IsEquivalentJsonTo("{}")).Throws<AssertionException>();
-        await Assert.That(properties!.Message).Contains("but the value is not valid JSON: ", StringComparison.Ordinal);
+        await Assert.That(properties!.Message).Contains("but the value is not valid JSON: The property 'id' is in the list more than once.", StringComparison.Ordinal);
 
         var deep = await Assert.That(async () => await Assert.That(tooDeep).IsEquivalentJsonTo("[]")).Throws<AssertionException>();
         await Assert.That(deep!.Message).Contains("but the value is not valid JSON: ", StringComparison.Ordinal);
@@ -314,6 +314,25 @@ internal sealed class ParsedJsonEquivalenceTests
         static JsonNode Nested(int value) => Enumerable.Range(0, 200).Aggregate((JsonNode)value, static (inner, _) => new JsonArray(inner));
     }
 
+    /// <summary>A list is written as deep as a node: also with a value whose converter writes more levels than the serializer
+    /// takes by default.</summary>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task DeepValueInAList_IsCompared(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var options = new JsonSerializerOptions { TypeInfoResolver = JsonTypeInfoResolver.Combine() };
+        var deep = JsonValue.Create(70, JsonMetadataServices.CreateValueInfo<int>(options, new LevelsConverter()))!;
+        List<JsonNode?> items = [deep, null];
+        List<KeyValuePair<string, JsonNode?>> properties = [new("deep", deep), new("none", null)];
+
+        await Assert.That(items).IsEquivalentJsonTo(new JsonArray(Levels(70), null));
+        await Assert.That(properties).IsEquivalentJsonTo(new JsonObject { ["none"] = null, ["deep"] = Levels(70) });
+
+        static JsonNode Levels(int count) => Enumerable.Range(1, count - 1).Aggregate((JsonNode)new JsonArray(), static (inner, _) => new JsonArray(inner));
+    }
+
     /// <summary>The assertion goes on after <c>And</c>, and awaiting it gives the asserted value.</summary>
     /// <param name="cancellationToken">The test's token.</param>
     /// <returns>The test.</returns>
@@ -328,18 +347,32 @@ internal sealed class ParsedJsonEquivalenceTests
         await Assert.That(asserted).IsSameReferenceAs(order);
     }
 
-    /// <summary>The three cases where the assertion and <c>DeepEquals</c> say something else, as the README lists them for
+    /// <summary>The four cases where the assertion and <c>DeepEquals</c> say something else, as the README lists them for
     /// JSONA002.</summary>
     /// <param name="cancellationToken">The test's token.</param>
     /// <returns>The test.</returns>
     [Test]
-    public async Task DeepEquals_DiffersInThreeCases(CancellationToken cancellationToken)
+    public async Task DeepEquals_DiffersInFourCases(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var repeated = Element("""{"a":1,"a":2}""");
         var once = Element("""{"a":2}""");
         await Assert.That(JsonElement.DeepEquals(repeated, once)).IsFalse();
         await Assert.That(repeated).IsEquivalentJsonTo(once);
+        var repeatedNode = Node("""{"a":1,"a":2}""");
+        await Assert.That(() => JsonNode.DeepEquals(repeatedNode, Node("""{"a":2}"""))).Throws<ArgumentException>();
+        await Assert.That(Node("""{"a":1,"a":2}""")).IsEquivalentJsonTo(once);
+
+        foreach (var (text, value) in ((string, JsonNode)[])[
+            ("\"1970-01-01T00:00:00Z\"", DateTimeOffset.UnixEpoch),
+            ("\"1970-01-01T00:00:00.000Z\"", DateTime.UnixEpoch),
+            ("\"AAAAAAAA-0000-0000-0000-000000000000\"", new Guid("aaaaaaaa-0000-0000-0000-000000000000")),
+            ("0.10000000000000001", 0.1),
+            ("0.10000000149011612", 0.1f)])
+        {
+            await Assert.That(JsonNode.DeepEquals(Node(text), value)).IsTrue();
+            await Assert.That(async () => await Assert.That(Node(text)).IsEquivalentJsonTo(value)).Throws<AssertionException>();
+        }
 
         foreach (var number in (double[])[double.NaN, double.PositiveInfinity])
         {
@@ -371,5 +404,26 @@ internal sealed class ParsedJsonEquivalenceTests
 
         /// <inheritdoc />
         public override void Write(Utf8JsonWriter writer, Guid value, JsonSerializerOptions options) => throw thrown;
+    }
+
+    /// <summary>A converter that writes a number as that many arrays, one inside the other.</summary>
+    private sealed class LevelsConverter : JsonConverter<int>
+    {
+        /// <inheritdoc />
+        public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetInt32();
+
+        /// <inheritdoc />
+        public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options)
+        {
+            for (var level = 0; level < value; level++)
+            {
+                writer.WriteStartArray();
+            }
+
+            for (var level = 0; level < value; level++)
+            {
+                writer.WriteEndArray();
+            }
+        }
     }
 }

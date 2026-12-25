@@ -2,7 +2,6 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -30,32 +29,25 @@ internal static class JsonNodeText
     /// <returns>The document; the caller disposes it.</returns>
     /// <exception cref="JsonException">The node holds a value that JSON cannot, such as <see cref="double.NaN"/>. The inner
     /// exception is the one that writing it threw.</exception>
-    public static JsonDocument Parse(JsonNode? node) => Parse(node, static value => value);
+    public static JsonDocument Parse(JsonNode? node) => Parse(node, WriteNode);
 
-    /// <summary>Reads a value that is taken as a node.</summary>
+    /// <summary>Reads a value that is made of nodes.</summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <param name="value">The value.</param>
-    /// <param name="toNode">Gets the node; <see langword="null"/> counts as the JSON value null.</param>
+    /// <param name="write">Writes the value.</param>
     /// <returns>The document; the caller disposes it.</returns>
     /// <exception cref="JsonException">The value has no JSON text: it holds one that JSON cannot, such as
     /// <see cref="double.NaN"/>, or two properties with one name. The inner exception is the one that writing it
     /// threw.</exception>
     [SuppressMessage("Performance", "MA0045:Do not use blocking calls in a sync method (need to make calling method async)", Justification = "The writer writes to memory, so its Dispose does not block.")]
-    public static JsonDocument Parse<TValue>(TValue value, Func<TValue, JsonNode?> toNode)
+    public static JsonDocument Parse<TValue>(TValue value, Action<Utf8JsonWriter, TValue> write)
     {
         var text = new ArrayBufferWriter<byte>();
         try
         {
             using (var writer = new Utf8JsonWriter(text, WriterOptions))
             {
-                if (toNode(value) is { } node)
-                {
-                    node.WriteTo(writer);
-                }
-                else
-                {
-                    writer.WriteNullValue();
-                }
+                write(writer, value);
             }
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException or NotSupportedException)
@@ -66,30 +58,88 @@ internal static class JsonNodeText
         return JsonDocument.Parse(text.WrittenMemory, ReaderOptions);
     }
 
-    /// <summary>Gets a list of nodes as one node: a <see cref="JsonArray"/> itself, another list as an array of
-    /// copies.</summary>
-    /// <param name="items">The nodes.</param>
-    /// <returns>The array, or <see langword="null"/> for no list.</returns>
-    public static JsonNode? ArrayOf(IEnumerable<JsonNode?>? items)
-        => items switch
+    /// <summary>Writes a list of nodes as a JSON array.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="items">The nodes; <see langword="null"/> counts as the JSON value null.</param>
+    public static void WriteArray(Utf8JsonWriter writer, IEnumerable<JsonNode?>? items)
+    {
+        switch (items)
         {
-            null => null,
-            JsonArray array => array,
-            _ => new JsonArray([.. items.Select(static item => item?.DeepClone())]),
-        };
+            case null:
+                writer.WriteNullValue();
+                break;
+            case JsonArray array:
+                array.WriteTo(writer);
+                break;
+            default:
+                writer.WriteStartArray();
+                foreach (var item in items)
+                {
+                    WriteNode(writer, item);
+                }
 
-    /// <summary>Gets a list of properties as one node: a <see cref="JsonObject"/> itself, another list as an object of
-    /// copies.</summary>
+                writer.WriteEndArray();
+                break;
+        }
+    }
+
+    /// <summary>Writes a list of properties as a JSON object.</summary>
     /// <typeparam name="TNode">The type of the values.</typeparam>
-    /// <param name="properties">The properties.</param>
-    /// <returns>The object, or <see langword="null"/> for no list.</returns>
-    /// <exception cref="ArgumentException">Two properties of another list have the same name.</exception>
-    public static JsonNode? ObjectOf<TNode>(IList<KeyValuePair<string, TNode>>? properties)
+    /// <param name="writer">The writer.</param>
+    /// <param name="properties">The properties; <see langword="null"/> counts as the JSON value null.</param>
+    /// <exception cref="InvalidOperationException">Two properties have the same name.</exception>
+    public static void WriteObject<TNode>(Utf8JsonWriter writer, IList<KeyValuePair<string, TNode>>? properties)
         where TNode : JsonNode?
-        => properties switch
+    {
+        switch (properties)
         {
-            null => null,
-            JsonObject node => node,
-            _ => new JsonObject(properties.Select(static property => KeyValuePair.Create(property.Key, property.Value?.DeepClone()))),
-        };
+            case null:
+                writer.WriteNullValue();
+                break;
+            case JsonObject node:
+                node.WriteTo(writer);
+                break;
+            default:
+                writer.WriteStartObject();
+                WriteProperties(writer, properties);
+                writer.WriteEndObject();
+                break;
+        }
+    }
+
+    /// <summary>Writes the properties of a list.</summary>
+    /// <typeparam name="TNode">The type of the values.</typeparam>
+    /// <param name="writer">The writer, inside an object.</param>
+    /// <param name="properties">The properties.</param>
+    /// <exception cref="InvalidOperationException">Two properties have the same name.</exception>
+    private static void WriteProperties<TNode>(Utf8JsonWriter writer, IList<KeyValuePair<string, TNode>> properties)
+        where TNode : JsonNode?
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, value) in properties)
+        {
+            if (!names.Add(name))
+            {
+                throw new InvalidOperationException($"The property '{name}' is in the list more than once.");
+            }
+
+            writer.WritePropertyName(name);
+            WriteNode(writer, value);
+        }
+    }
+
+    /// <summary>Writes a node.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="node">The node; <see langword="null"/> counts as the JSON value null.</param>
+    private static void WriteNode(Utf8JsonWriter writer, JsonNode? node)
+    {
+        if (node is null)
+        {
+            writer.WriteNullValue();
+        }
+        else
+        {
+            node.WriteTo(writer);
+        }
+    }
 }

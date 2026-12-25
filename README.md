@@ -766,13 +766,21 @@ await Assert.That(JsonNode.DeepEquals(received, sent)).IsTrue(); // JSONA002
 await Assert.That(received).IsEquivalentJsonTo(sent);            // the fix
 ```
 
-The first argument of `DeepEquals` becomes the asserted value and the second one the expected document. A `string` gets a cast, as in `(JsonNode)"open"`: `DeepEquals` takes it as a JSON string, and the assertion takes a `string` as the text of a document. The result can change in three cases:
+The first argument of `DeepEquals` becomes the asserted value and the second one the expected document. A `string` gets a cast, as in `(JsonNode)"open"`: `DeepEquals` takes it as a JSON string, and the assertion takes a `string` as the text of a document. The result can change in four cases:
 
-- An object of a `JsonElement` that repeats a name: `DeepEquals` counts the properties, so `{"a":1,"a":2}` is not equal to `{"a":2}`. `IsEquivalentJsonTo` compares the last one of each name, so there the two are the same.
+- An object of a `JsonElement` that repeats a name: `DeepEquals` counts the properties, so `{"a":1,"a":2}` is not equal to `{"a":2}`. For such a `JsonNode` it throws. `IsEquivalentJsonTo` compares the last one of each name, so there the two are the same.
+- A node made of a .NET value, as in `new JsonObject { ["at"] = DateTimeOffset.UnixEpoch }`: `DeepEquals` compares the values, so it is equal to `"1970-01-01T00:00:00Z"`. `IsEquivalentJsonTo` compares the JSON, where that value is `"1970-01-01T00:00:00+00:00"`. The same goes for a `DateTime`, a `Guid` in upper case, and a `double` or `float` that the other document has with more digits.
 - Two `NaN` numbers, or two infinite ones, are equal for `DeepEquals` only: JSON does not have them.
 - When the second node was read with `PropertyNameCaseInsensitive`, `DeepEquals` ignores the case of property names.
 
-A `DeepEquals` with a `null` argument is left alone. No fix is offered where the awaited result is used, where `.And` or `.Or` follows (the next assertion would be about the JSON instead of the `bool`), where a comment would be lost, or where named arguments have the second value first.
+After the fix a failure shows values from both documents in the test report. Keep the `bool` check for data that must not be there.
+
+A `DeepEquals` with a `null` argument is left alone. No fix is offered:
+
+- where the awaited result is used, or where `.And` or `.Or` follows: the next assertion would be about the JSON instead of the `bool`;
+- where the test could change a value before the assertion is awaited (`DeepEquals` compares at once): with a call in the reason, as in `.Because(Reason())`, or for an assertion that is kept to await later. A reason that is a constant, a local, a parameter or an interpolated string of simple values is fine;
+- where the second value is a `DateTime` or a `DateTimeOffset`, or where the check is in a lambda and something can read its result, as in `Assert.That(async () => await ...).IsEqualTo(true)` or in your own method that takes a `Func<Task<object>>`;
+- where named arguments have the second value first, for a value of a type that converts to a `string` as well as to a `JsonNode`, or where a comment would be lost.
 
 ### Configuring the rules
 

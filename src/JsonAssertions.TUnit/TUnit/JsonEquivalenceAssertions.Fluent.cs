@@ -381,12 +381,12 @@ public static partial class JsonEquivalenceAssertions
     /// <returns>The assertion result.</returns>
     private static AssertionResult ReadObject<TNode>(IList<KeyValuePair<string, TNode>>? actual, Func<JsonElement, AssertionResult> compare)
         where TNode : JsonNode?
-        => JsonStringSource.Assert(() => JsonNodeText.Parse(actual, JsonNodeText.ObjectOf), compare);
+        => JsonStringSource.Assert(() => JsonNodeText.Parse(actual, JsonNodeText.WriteObject), compare);
 
     /// <summary>Reads the list of the items of a JSON array.</summary>
     /// <param name="actual">The items; <see langword="null"/> counts as the JSON value null.</param>
     /// <param name="compare">Compares the document.</param>
     /// <returns>The assertion result.</returns>
     private static AssertionResult ReadArray(IEnumerable<JsonNode?>? actual, Func<JsonElement, AssertionResult> compare)
-        => JsonStringSource.Assert(() => JsonNodeText.Parse(actual, JsonNodeText.ArrayOf), compare);
+        => JsonStringSource.Assert(() => JsonNodeText.Parse(actual, JsonNodeText.WriteArray), compare);
 }

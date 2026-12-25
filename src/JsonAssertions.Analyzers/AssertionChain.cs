@@ -10,8 +10,8 @@ namespace JsonAssertions.Analyzers;
 /// <c>.And.IsNotNull()</c>.</summary>
 internal static class AssertionChain
 {
-    /// <summary>Gets a call together with the members that are read and called on its result. Parentheses and a <c>!</c>
-    /// between them change nothing.</summary>
+    /// <summary>Gets a call together with the members that are read and called on its result. Parentheses, a cast, a
+    /// <c>!</c> and a <c>?.</c> between them change nothing.</summary>
     /// <param name="call">The call.</param>
     /// <returns>The whole expression.</returns>
     public static ExpressionSyntax Whole(SyntaxNode call) => Parts(call).Last();
@@ -20,7 +20,11 @@ internal static class AssertionChain
     /// <param name="call">The call.</param>
     /// <returns>The names.</returns>
     public static IEnumerable<string> NamesAfter(SyntaxNode call)
-        => Parts(call).Skip(1).OfType<MemberAccessExpressionSyntax>().Select(static member => member.Name.Identifier.ValueText);
+        => Whole(call)
+            .DescendantNodes(static node => node is not (ArgumentListSyntax or TypeArgumentListSyntax))
+            .OfType<SimpleNameSyntax>()
+            .Where(name => name.SpanStart >= call.Span.End)
+            .Select(static name => name.Identifier.ValueText);
 
     /// <summary>Whether a member starts the next assertion on the same value.</summary>
     /// <param name="name">The name of the member.</param>
@@ -33,6 +37,11 @@ internal static class AssertionChain
     /// <returns>The expressions, from the inside out.</returns>
     private static IEnumerable<ExpressionSyntax> Parts(SyntaxNode call)
         => call.AncestorsAndSelf()
-            .TakeWhile(static node => node is InvocationExpressionSyntax or MemberAccessExpressionSyntax or ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax)
+            .TakeWhile(static node => node is InvocationExpressionSyntax
+                or MemberAccessExpressionSyntax
+                or ConditionalAccessExpressionSyntax
+                or ParenthesizedExpressionSyntax
+                or CastExpressionSyntax
+                or PostfixUnaryExpressionSyntax)
             .OfType<ExpressionSyntax>();
 }

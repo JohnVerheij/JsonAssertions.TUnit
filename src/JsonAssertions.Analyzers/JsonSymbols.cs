@@ -31,6 +31,9 @@ internal sealed class JsonSymbols
     /// <summary><c>System.Collections.Generic.KeyValuePair</c>, which a <c>JsonObject</c> is a list of.</summary>
     private readonly INamedTypeSymbol? _property;
 
+    /// <summary><c>System.DateTimeOffset</c>.</summary>
+    private readonly INamedTypeSymbol? _dateTimeOffset;
+
     /// <summary>TUnit's <c>Assert</c>.</summary>
     private readonly INamedTypeSymbol? _assert;
 
@@ -48,6 +51,7 @@ internal sealed class JsonSymbols
         _array = compilation.GetTypeByMetadataName("System.Text.Json.Nodes.JsonArray");
         _object = compilation.GetTypeByMetadataName("System.Text.Json.Nodes.JsonObject");
         _property = compilation.GetTypeByMetadataName("System.Collections.Generic.KeyValuePair`2");
+        _dateTimeOffset = compilation.GetTypeByMetadataName("System.DateTimeOffset");
         _assert = compilation.GetTypeByMetadataName("TUnit.Assertions.Assert");
         _source = compilation.GetTypeByMetadataName("TUnit.Assertions.Core.IAssertionSource`1");
     }
@@ -85,9 +89,9 @@ internal sealed class JsonSymbols
     /// <returns>Whether it is.</returns>
     public bool IsParsedJson(ITypeSymbol? type)
     {
-        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+        if (type is not null && !Is(type, WithoutNullable(type)))
         {
-            return Is(nullable.TypeArguments[0], _element);
+            return Is(WithoutNullable(type), _element);
         }
 
         for (var current = type; current is not null; current = current.BaseType)
@@ -100,6 +104,19 @@ internal sealed class JsonSymbols
 
         return false;
     }
+
+    /// <summary>Whether <paramref name="type"/> is <c>DateTime</c> or <c>DateTimeOffset</c>, also a nullable one. One moment
+    /// has several JSON texts, such as one that ends in <c>Z</c> and one that ends in <c>+00:00</c>.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>Whether it is.</returns>
+    public bool IsMoment(ITypeSymbol type)
+        => WithoutNullable(type) is var moment && (moment.SpecialType is SpecialType.System_DateTime || Is(moment, _dateTimeOffset));
+
+    /// <summary>Gets the type of the value that a nullable value type holds.</summary>
+    /// <param name="type">The type.</param>
+    /// <returns>That type, or <paramref name="type"/> itself when it is another one.</returns>
+    private static ITypeSymbol WithoutNullable(ITypeSymbol type)
+        => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;
 
     /// <summary>Whether <paramref name="type"/> is <c>JsonArray</c>, or the list of nodes that <c>Assert.That</c> takes one
     /// as.</summary>
