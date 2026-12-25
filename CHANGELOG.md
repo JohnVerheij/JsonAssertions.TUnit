@@ -15,13 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-25: failures keep the exception that caused them
+
 ### Changed
 
 - **Docs:** the README and the XML documentation of `TryGetJsonValue<T>` and `TryGetJsonElement` say what a JSON `null` gives: `false` for every `T`, `string` included, and `true` with `JsonValueKind.Null`.
+- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.92.1 to 1.95.10.
 
 ### Fixed
 
-- **`RoundtripsCleanlyVia`** and **`HasJsonResponse`** lost the exception of a failed deserialization, and **`HasJsonTypeInfoFor<T>`** the one of a context factory that threw. It is now the inner exception of the failure, so the test output shows its stack trace: a converter that threw is in it.
+- **Every assertion** lost the exception of a source that threw, such as a request that failed in `Assert.That(async () => await client.GetAsync(url, ct)).HasJsonProperty("id", ct)`. The failure named only its type. It is now the inner exception of the failure, so the test output shows its message and stack trace.
+- **`RoundtripsCleanlyVia`** and **`HasJsonResponse`** lost the exception of a failed deserialization in the same way: the stack trace now shows a converter that threw.
 
 ## [0.11.1] - 2026-12-15: documentation refresh
 
@@ -316,7 +320,8 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 
 Both namespaces ship in the single `JsonAssertions.TUnit` assembly. The two-namespace split keeps the same consumer feel as the rest of the assertion family (a framework-agnostic core plus a TUnit adapter) and future-proofs a package split if the bare `JsonAssertions` identifier ever becomes available.
 
-[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.1...HEAD
+[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.9.0...v0.10.0
