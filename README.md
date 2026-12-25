@@ -772,7 +772,7 @@ The first argument of `DeepEquals` becomes the asserted value and the second one
 - Two `NaN` numbers, or two infinite ones, are equal for `DeepEquals` only: JSON does not have them.
 - When the second node was read with `PropertyNameCaseInsensitive`, `DeepEquals` ignores the case of property names.
 
-A `DeepEquals` with a `null` argument is left alone. No fix is offered where the awaited result is used, where `.And` or `.Or` follows (the next assertion would be about the JSON instead of the `bool`), where a comment would be lost, or where named arguments are written in the other order, unless both are variables, fields or literals.
+A `DeepEquals` with a `null` argument is left alone. No fix is offered where the awaited result is used, where `.And` or `.Or` follows (the next assertion would be about the JSON instead of the `bool`), where a comment would be lost, or where named arguments have the second value first.
 
 ### Configuring the rules
 

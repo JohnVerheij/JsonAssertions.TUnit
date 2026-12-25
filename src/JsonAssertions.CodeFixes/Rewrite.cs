@@ -114,8 +114,8 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// and the second is its argument.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
     /// <param name="assertion">The assertion.</param>
-    /// <returns>Whether every comment and directive is kept, and the values are still read in an order that gives the same
-    /// ones.</returns>
+    /// <returns>Whether every comment and directive is kept, and the values are still read in the order of the test: named
+    /// arguments can have the second one first.</returns>
     private bool AddDeepEquals(InvocationExpressionSyntax call, DeepEqualsAssertion assertion)
     {
         var deepEquals = assertion.DeepEquals.Syntax;
@@ -130,18 +130,10 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
         });
         Edit(call.ArgumentList, list => list.AddArguments(SyntaxFactory.Argument(expectedNode)));
         _changesValue = true;
-        return (actual.SpanStart < expected.SpanStart || (IsRead(assertion.Actual) && IsRead(assertion.Expected)))
+        return actual.SpanStart < expected.SpanStart
             && !HasCommentOutside(deepEquals, actual.Span, expected.Span)
             && !HasCommentOutside(call.ArgumentList);
     }
-
-    /// <summary>Whether an argument is a literal or only reads a variable or a field of the test, so it gives the same value
-    /// before and after another one that does.</summary>
-    /// <param name="argument">The argument.</param>
-    /// <returns>Whether it does.</returns>
-    private static bool IsRead(IArgumentOperation argument)
-        => JsonSymbols.Written(argument.Value) is ILiteralOperation or ILocalReferenceOperation or IParameterReferenceOperation
-            or IFieldReferenceOperation { Instance: null or IInstanceReferenceOperation };
 
     /// <summary>Gets an argument as it is written. Its operation knows only the value, which leaves out the <c>!</c> or the
     /// parentheses around it.</summary>
