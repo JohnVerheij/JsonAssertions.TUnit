@@ -27,6 +27,10 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// <summary>The edits, each by the node it replaces. An edit gets that node with the edits inside it made.</summary>
     private readonly Dictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> _edits = [];
 
+    /// <summary>Whether the asserted value becomes another one: the node instead of the <see langword="bool"/> of
+    /// <c>DeepEquals</c>, or the root element instead of the <c>JsonDocument</c>.</summary>
+    private bool _changesValue;
+
     /// <summary>Gets the nodes to replace.</summary>
     public IEnumerable<SyntaxNode> Nodes => _edits.Keys;
 
@@ -58,8 +62,8 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// <param name="diagnostic">The diagnostic.</param>
     /// <param name="cancellationToken">The fix's token.</param>
     /// <returns>The edits, or <see langword="null"/> when a comment or directive would be lost, when a <c>JsonDocument</c>
-    /// can be <see langword="null"/>, or when the rewritten assertion would not compile, such as one on a
-    /// <c>JsonDocument</c> that a delegate gives.</returns>
+    /// can be <see langword="null"/>, when the rewritten assertion would not compile, such as one on a <c>JsonDocument</c>
+    /// that a delegate gives, or when what comes after it would mean something else.</returns>
     public static Rewrite? Create(SyntaxNode root, SemanticModel model, Diagnostic diagnostic, CancellationToken cancellationToken)
     {
         var call = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>()!;
@@ -99,6 +103,7 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
         {
             var document = Written(asserted).Expression;
             canRead &= !CanBeNull(document);
+            _changesValue = true;
             Edit(document, RootElement);
         }
 
@@ -109,18 +114,34 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// and the second is its argument.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
     /// <param name="assertion">The assertion.</param>
-    /// <returns>Whether every comment and directive is kept.</returns>
+    /// <returns>Whether every comment and directive is kept, and the values are still read in an order that gives the same
+    /// ones.</returns>
     private bool AddDeepEquals(InvocationExpressionSyntax call, DeepEqualsAssertion assertion)
     {
         var deepEquals = assertion.DeepEquals.Syntax;
         var actual = Written(assertion.Actual).Expression;
         var expected = Written(assertion.Expected).Expression;
-        var actualNode = AsJson(assertion.Actual);
-        var expectedNode = AsJson(assertion.Expected);
-        Edit(deepEquals, original => actualNode.WithTriviaFrom(original));
+        var expectedNode = expected;
+        Edit(deepEquals, current =>
+        {
+            // The edits are made in the order of the text, so this one is before the one of the argument list.
+            expectedNode = AsJson(assertion.Expected, current);
+            return AsJson(assertion.Actual, current).WithTriviaFrom(current);
+        });
         Edit(call.ArgumentList, list => list.AddArguments(SyntaxFactory.Argument(expectedNode)));
-        return !HasCommentOutside(deepEquals, actual.Span, expected.Span) && !HasCommentOutside(call.ArgumentList);
+        _changesValue = true;
+        return (actual.SpanStart < expected.SpanStart || (IsRead(assertion.Actual) && IsRead(assertion.Expected)))
+            && !HasCommentOutside(deepEquals, actual.Span, expected.Span)
+            && !HasCommentOutside(call.ArgumentList);
     }
+
+    /// <summary>Whether an argument is a literal or only reads a variable or a field of the test, so it gives the same value
+    /// before and after another one that does.</summary>
+    /// <param name="argument">The argument.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool IsRead(IArgumentOperation argument)
+        => JsonSymbols.Written(argument.Value) is ILiteralOperation or ILocalReferenceOperation or IParameterReferenceOperation
+            or IFieldReferenceOperation { Instance: null or IInstanceReferenceOperation };
 
     /// <summary>Gets an argument as it is written. Its operation knows only the value, which leaves out the <c>!</c> or the
     /// parentheses around it.</summary>
@@ -132,16 +153,19 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// <see langword="string"/> is a JSON string for <c>DeepEquals</c> and the text of a document for the assertion, so it
     /// gets a cast to <c>JsonNode</c>.</summary>
     /// <param name="argument">The argument.</param>
+    /// <param name="current">The call of <c>DeepEquals</c> with the edits inside it made.</param>
     /// <returns>The expression, without the trivia around it.</returns>
-    private ExpressionSyntax AsJson(IArgumentOperation argument)
+    private ExpressionSyntax AsJson(IArgumentOperation argument, SyntaxNode current)
     {
-        var expression = Written(argument).Expression.WithoutTrivia();
+        var written = Written(argument);
+        var position = written.FirstAncestorOrSelf<ArgumentListSyntax>()!.Arguments.IndexOf(written);
+        var expression = Typed<ArgumentListSyntax>(current).Arguments[position].Expression.WithoutTrivia();
         if (!SymbolEqualityComparer.Default.Equals(JsonSymbols.Written(argument.Value).Type, model.Compilation.GetSpecialType(SpecialType.System_String)))
         {
             return expression;
         }
 
-        var node = SyntaxFactory.ParseTypeName(CanBeNull(Written(argument).Expression) ? NodeType + "?" : NodeType);
+        var node = SyntaxFactory.ParseTypeName(CanBeNull(written.Expression) ? NodeType + "?" : NodeType);
         return SyntaxFactory.CastExpression(
             node.WithAdditionalAnnotations(Simplifier.Annotation),
             SyntaxFactory.ParenthesizedExpression(expression).WithAdditionalAnnotations(Simplifier.Annotation));
@@ -155,14 +179,15 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
         => model.GetTypeInfo(value, cancellationToken).Nullability.FlowState is NullableFlowState.MaybeNull;
 
     /// <summary>Whether the assertion compiles with these edits, together with what is called on it and what its result is
-    /// used for.</summary>
+    /// used for, and the next assertion in the chain is still about the same value.</summary>
     /// <param name="call">The call to rewrite.</param>
     /// <returns>Whether it does.</returns>
     private bool Compiles(InvocationExpressionSyntax call)
     {
-        var chain = Chain(call);
+        var chain = AssertionChain.Whole(call);
         var rewritten = chain.ReplaceNodes(Nodes, Replace);
-        if (model.GetSpeculativeSymbolInfo(chain.SpanStart, rewritten, SpeculativeBindingOption.BindAsExpression).Symbol is null)
+        if ((_changesValue && AssertionChain.NamesAfter(call).Any(AssertionChain.IsNextAssertion))
+            || model.GetSpeculativeSymbolInfo(chain.SpanStart, rewritten, SpeculativeBindingOption.BindAsExpression).Symbol is null)
         {
             return false;
         }
@@ -172,12 +197,6 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
             || (CallWithLambda(result) is { } outer ? Compiles(outer) : IsConvertible(result));
     }
 
-    /// <summary>Gets a call together with the members that are read and called on its result.</summary>
-    /// <param name="call">The call.</param>
-    /// <returns>The whole expression.</returns>
-    private static ExpressionSyntax Chain(ExpressionSyntax call)
-        => call.Parent is ExpressionSyntax next and (MemberAccessExpressionSyntax or InvocationExpressionSyntax) ? Chain(next) : call;
-
     /// <summary>Gets the call that takes the lambda an expression is the result of, as in
     /// <c>Satisfy(item => item.IsEqualTo(node))</c>. The type of the lambda can decide what that call returns.</summary>
     /// <param name="result">The expression.</param>
@@ -185,20 +204,22 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     private static InvocationExpressionSyntax? CallWithLambda(ExpressionSyntax result)
         => result.Parent is LambdaExpressionSyntax { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } } } ? call : null;
 
-    /// <summary>Whether an expression still has a type that its place takes with these edits.</summary>
+    /// <summary>Whether an expression still has a type that its place takes with these edits. An awaited assertion gives the
+    /// asserted value, so that has to stay the same one.</summary>
     /// <param name="result">The expression.</param>
     /// <returns>Whether it does.</returns>
     private bool IsConvertible(ExpressionSyntax result)
-        => model.Compilation.HasImplicitConversion(
-            model.GetSpeculativeTypeInfo(result.SpanStart, result.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Type,
-            model.GetTypeInfo(result, cancellationToken).ConvertedType);
+        => !(_changesValue && result is AwaitExpressionSyntax)
+            && model.Compilation.HasImplicitConversion(
+                model.GetSpeculativeTypeInfo(result.SpanStart, result.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Type,
+                model.GetTypeInfo(result, cancellationToken).ConvertedType);
 
     /// <summary>Whether nothing uses the value of an expression: it is a statement, or the whole body of a method or lambda
     /// that returns no value.</summary>
     /// <param name="result">The expression.</param>
     /// <returns>Whether it is unused.</returns>
     private bool IsUnused(ExpressionSyntax result)
-        => model.GetOperation(result, cancellationToken)!.Parent is IExpressionStatementOperation;
+        => model.GetOperation(result, cancellationToken)?.Parent is IExpressionStatementOperation;
 
     /// <summary>Gets the arguments of <c>IsEquivalentJsonTo</c>. What follows the last argument, such as the line break before
     /// a parenthesis on its own line, follows the new last one.</summary>

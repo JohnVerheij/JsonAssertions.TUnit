@@ -748,7 +748,7 @@ What the fix does:
 - The test compares the JSON content from then on, so its result can change. A failure shows the path to look at.
 - `IsEquivalentTo` on a `JsonArray` allows any order by default. The fix keeps that with `static options => options.IgnoreArrayOrder()`, which also holds for the arrays inside; leave it out when the order matters. `CollectionOrdering.Matching` becomes the plain call.
 - A `JsonDocument` is compared by its `RootElement`.
-- No fix is offered where the new call would not compile: for a `JsonElement?` (assert on its `Value`), for a `JsonDocument` that can be `null` or that a delegate returns, for a `Task<JsonNode>` (await it first), for a result that is used as another type, and when an option such as `IgnoringMember("...")` follows (`IgnorePath` in the options does that). Nor where a comment between the parentheses would be lost.
+- No fix is offered where the new call would not compile: for a `JsonElement?` (assert on its `Value`), for a `JsonDocument` that can be `null`, that a delegate returns or that `.And` or `.Or` follows, for a `Task<JsonNode>` (await it first), for a result that is used as another type, and when an option such as `IgnoringMember("...")` follows (`IgnorePath` in the options does that). Nor where a comment between the parentheses would be lost.
 
 Left alone: an expected value that is `null` or `default`, that is no parsed JSON (a `string`, a number, a list), a comparison with a comparer or `Using(...)`, a `JsonObject` with `CollectionOrdering.Matching`, `IsEqualTo` directly after `ItemAt(...)` or `LastItem()`, a `JsonObject` or `JsonArray` that `Member(...)` or a synchronous delegate gives, `IsSameReferenceAs`, and the negative assertions.
 
@@ -766,7 +766,13 @@ await Assert.That(JsonNode.DeepEquals(received, sent)).IsTrue(); // JSONA002
 await Assert.That(received).IsEquivalentJsonTo(sent);            // the fix
 ```
 
-The first argument of `DeepEquals` becomes the asserted value and the second one the expected document. A `string` gets a cast, as in `(JsonNode)"open"`: `DeepEquals` takes it as a JSON string, and the assertion takes a `string` as the text of a document. The result can change in two cases: `DeepEquals` takes two `NaN` numbers as equal, which JSON does not have, and it ignores the case of property names when its second node was read with `PropertyNameCaseInsensitive`. A `DeepEquals` with a `null` argument is left alone, and no fix is offered where the result is used as a `bool` or where a comment would be lost.
+The first argument of `DeepEquals` becomes the asserted value and the second one the expected document. A `string` gets a cast, as in `(JsonNode)"open"`: `DeepEquals` takes it as a JSON string, and the assertion takes a `string` as the text of a document. The result can change in three cases:
+
+- An object of a `JsonElement` that repeats a name: `DeepEquals` counts the properties, so `{"a":1,"a":2}` is not equal to `{"a":2}`. `IsEquivalentJsonTo` compares the last one of each name, so there the two are the same.
+- Two `NaN` numbers, or two infinite ones, are equal for `DeepEquals` only: JSON does not have them.
+- When the second node was read with `PropertyNameCaseInsensitive`, `DeepEquals` ignores the case of property names.
+
+A `DeepEquals` with a `null` argument is left alone. No fix is offered where the awaited result is used, where `.And` or `.Or` follows (the next assertion would be about the JSON instead of the `bool`), where a comment would be lost, or where named arguments are written in the other order, unless both are variables, fields or literals.
 
 ### Configuring the rules
 

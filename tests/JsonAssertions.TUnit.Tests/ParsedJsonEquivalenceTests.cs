@@ -222,20 +222,26 @@ internal sealed class ParsedJsonEquivalenceTests
 
     /// <summary>A failure on a node that cannot be written keeps the exception of the converter, whichever side the node is on:
     /// its stack trace shows where the converter threw.</summary>
+    /// <param name="throwsJsonException">Whether the converter throws a <see cref="JsonException"/> of its own.</param>
     /// <param name="cancellationToken">The test's token.</param>
     /// <returns>The test.</returns>
     [Test]
-    public async Task ConverterThatThrows_IsTheInnerException(CancellationToken cancellationToken)
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ConverterThatThrows_IsTheInnerException(bool throwsJsonException, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var node = JsonValue.Create(Guid.Empty, JsonMetadataServices.CreateValueInfo<Guid>(new JsonSerializerOptions { TypeInfoResolver = JsonTypeInfoResolver.Combine() }, new BrokenConverter()));
+        Exception thrown = throwsJsonException ? new JsonException("no ids today") : new InvalidOperationException("no ids today");
+        var node = JsonValue.Create(Guid.Empty, JsonMetadataServices.CreateValueInfo<Guid>(new JsonSerializerOptions { TypeInfoResolver = JsonTypeInfoResolver.Combine() }, new BrokenConverter(thrown)));
 
         var actual = await Assert.That(async () => await Assert.That(node).IsEquivalentJsonTo("1")).Throws<AssertionException>();
         await Assert.That(actual!.Message).Contains("but the value is not valid JSON: no ids today", StringComparison.Ordinal);
+        await Assert.That(actual.InnerException).IsSameReferenceAs(thrown);
         await Assert.That(actual.InnerException!.StackTrace).Contains(nameof(BrokenConverter), StringComparison.Ordinal);
 
         var expected = await Assert.That(async () => await Assert.That("1").IsEquivalentJsonTo(node)).Throws<AssertionException>();
         await Assert.That(expected!.Message).Contains("but the expected document is not valid JSON: no ids today", StringComparison.Ordinal);
+        await Assert.That(expected.InnerException).IsSameReferenceAs(thrown);
         await Assert.That(expected.InnerException!.StackTrace).Contains(nameof(BrokenConverter), StringComparison.Ordinal);
     }
 
@@ -322,6 +328,32 @@ internal sealed class ParsedJsonEquivalenceTests
         await Assert.That(asserted).IsSameReferenceAs(order);
     }
 
+    /// <summary>The three cases where the assertion and <c>DeepEquals</c> say something else, as the README lists them for
+    /// JSONA002.</summary>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task DeepEquals_DiffersInThreeCases(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var repeated = Element("""{"a":1,"a":2}""");
+        var once = Element("""{"a":2}""");
+        await Assert.That(JsonElement.DeepEquals(repeated, once)).IsFalse();
+        await Assert.That(repeated).IsEquivalentJsonTo(once);
+
+        foreach (var number in (double[])[double.NaN, double.PositiveInfinity])
+        {
+            JsonNode node = number;
+            await Assert.That(JsonNode.DeepEquals(node, number)).IsTrue();
+            await Assert.That(async () => await Assert.That(node).IsEquivalentJsonTo((JsonNode)number)).Throws<AssertionException>();
+        }
+
+        var lower = Node("""{"a":1}""");
+        var anyCase = JsonNode.Parse("""{"A":1}""", new JsonNodeOptions { PropertyNameCaseInsensitive = true });
+        await Assert.That(JsonNode.DeepEquals(lower, anyCase)).IsTrue();
+        await Assert.That(async () => await Assert.That(lower).IsEquivalentJsonTo(anyCase)).Throws<AssertionException>();
+    }
+
     private static string BeforeTheCall(string message) => message[..message.IndexOf("at Assert.That", StringComparison.Ordinal)];
 
     private static JsonNode Node(string json) => JsonNode.Parse(json)!;
@@ -331,12 +363,13 @@ internal sealed class ParsedJsonEquivalenceTests
     private static JsonElement Element(string json) => JsonElement.Parse(json);
 
     /// <summary>A converter that cannot write its value.</summary>
-    private sealed class BrokenConverter : JsonConverter<Guid>
+    /// <param name="thrown">The exception it throws.</param>
+    private sealed class BrokenConverter(Exception thrown) : JsonConverter<Guid>
     {
         /// <inheritdoc />
         public override Guid Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetGuid();
 
         /// <inheritdoc />
-        public override void Write(Utf8JsonWriter writer, Guid value, JsonSerializerOptions options) => throw new InvalidOperationException("no ids today");
+        public override void Write(Utf8JsonWriter writer, Guid value, JsonSerializerOptions options) => throw thrown;
     }
 }

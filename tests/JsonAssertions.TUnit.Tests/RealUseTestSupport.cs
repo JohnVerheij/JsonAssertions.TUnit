@@ -181,6 +181,17 @@ internal static class RealUseTestSupport
         /// <inheritdoc/>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                body?.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
         private static async Task<int> NothingAsync(CancellationToken cancellationToken)
         {
             await Task.Delay(Timeout.Infinite, cancellationToken);

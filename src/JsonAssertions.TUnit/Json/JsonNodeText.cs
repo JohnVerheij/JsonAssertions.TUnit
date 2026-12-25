@@ -58,7 +58,7 @@ internal static class JsonNodeText
                 }
             }
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException or NotSupportedException)
         {
             throw new JsonException(exception.Message, exception);
         }

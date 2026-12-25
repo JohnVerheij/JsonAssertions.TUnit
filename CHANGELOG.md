@@ -328,7 +328,7 @@ The 0.0.1 scope is intentionally narrow. The release exists to establish the rep
 
 Both namespaces ship in the single `JsonAssertions.TUnit` assembly. The two-namespace split keeps the same consumer feel as the rest of the assertion family (a framework-agnostic core plus a TUnit adapter) and future-proofs a package split if the bare `JsonAssertions` identifier ever becomes available.
 
-[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.2...HEAD
+[unreleased]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.12.0...HEAD
 [0.12.0]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/JohnVerheij/JsonAssertions.TUnit/compare/v0.11.0...v0.11.1

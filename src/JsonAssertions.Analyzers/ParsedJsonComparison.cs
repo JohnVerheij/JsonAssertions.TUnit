@@ -91,19 +91,9 @@ internal sealed class ParsedJsonComparison
     /// <param name="call">The call.</param>
     /// <returns>Whether it is.</returns>
     private static bool IsFollowedByUsing(SyntaxNode call)
-    {
-        while (call.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax next } member)
-        {
-            if (string.Equals(member.Name.Identifier.ValueText, "Using", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            call = next;
-        }
-
-        return false;
-    }
+        => AssertionChain.NamesAfter(call)
+            .TakeWhile(static name => !AssertionChain.IsNextAssertion(name))
+            .Contains("Using", StringComparer.Ordinal);
 
     /// <summary>Whether an argument is the ordering of a collection comparison.</summary>
     /// <param name="argument">The argument.</param>
