@@ -37,6 +37,9 @@ internal sealed class JsonSymbols
     /// <summary>TUnit's <c>Assert</c>.</summary>
     private readonly INamedTypeSymbol? _assert;
 
+    /// <summary>The assembly with .NET's basic types, <c>Task</c> among them.</summary>
+    private readonly IAssemblySymbol _runtime;
+
     /// <summary>TUnit's <c>IAssertionSource</c>, which holds the asserted value.</summary>
     private readonly INamedTypeSymbol? _source;
 
@@ -53,6 +56,7 @@ internal sealed class JsonSymbols
         _property = compilation.GetTypeByMetadataName("System.Collections.Generic.KeyValuePair`2");
         _dateTimeOffset = compilation.GetTypeByMetadataName("System.DateTimeOffset");
         _assert = compilation.GetTypeByMetadataName("TUnit.Assertions.Assert");
+        _runtime = compilation.ObjectType.ContainingAssembly;
         _source = compilation.GetTypeByMetadataName("TUnit.Assertions.Core.IAssertionSource`1");
     }
 
@@ -111,6 +115,13 @@ internal sealed class JsonSymbols
     /// <returns>Whether it is.</returns>
     public bool IsMoment(ITypeSymbol type)
         => WithoutNullable(type) is var moment && (moment.SpecialType is SpecialType.System_DateTime || Is(moment, _dateTimeOffset));
+
+    /// <summary>Whether a member of an assertion is TUnit's or .NET's own. Another one, such as an extension method of the
+    /// test, can do anything.</summary>
+    /// <param name="member">The member, or <see langword="null"/> for one that does not exist.</param>
+    /// <returns>Whether it is.</returns>
+    public bool IsLibraryCode(ISymbol? member)
+        => Is(member?.ContainingAssembly, _assert!.ContainingAssembly) || Is(member?.ContainingAssembly, _runtime);
 
     /// <summary>Gets the type of the value that a nullable value type holds.</summary>
     /// <param name="type">The type.</param>

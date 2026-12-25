@@ -778,7 +778,7 @@ After the fix a failure shows values from both documents in the test report. Kee
 A `DeepEquals` with a `null` argument is left alone. No fix is offered:
 
 - where the awaited result is used, or where `.And` or `.Or` follows: the next assertion would be about the JSON instead of the `bool`;
-- where the test could change a value before the assertion is awaited (`DeepEquals` compares at once): with a call in the reason, as in `.Because(Reason())`, or for an assertion that is kept to await later. A reason that is a constant, a local, a parameter or an interpolated string of simple values is fine;
+- where the test could change a value before the assertion is awaited (`DeepEquals` compares at once): with a call in the reason, as in `.Because(Reason())`, with an extension method of your own after `IsTrue()`, or for an assertion that is kept to await later. A reason that is a constant, a `string` local or parameter, or an interpolated string of simple values is fine;
 - where the second value is a `DateTime` or a `DateTimeOffset`, or where the check is in a lambda and something can read its result, as in `Assert.That(async () => await ...).IsEqualTo(true)` or in your own method that takes a `Func<Task<object>>`;
 - where named arguments have the second value first, for a value of a type that converts to a `string` as well as to a `JsonNode`, or where a comment would be lost.
 

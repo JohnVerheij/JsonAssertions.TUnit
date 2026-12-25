@@ -19,12 +19,16 @@ internal static class AssertionChain
     /// <summary>Gets the names of the members that are read and called on the result of a call, in their order.</summary>
     /// <param name="call">The call.</param>
     /// <returns>The names.</returns>
-    public static IEnumerable<string> NamesAfter(SyntaxNode call)
+    public static IEnumerable<string> NamesAfter(SyntaxNode call) => MembersAfter(call).Select(static name => name.Identifier.ValueText);
+
+    /// <summary>Gets the members that are used on a call, such as <c>Because</c> and <c>And</c>.</summary>
+    /// <param name="call">The call.</param>
+    /// <returns>Their names in the code.</returns>
+    public static IEnumerable<SimpleNameSyntax> MembersAfter(SyntaxNode call)
         => Whole(call)
             .DescendantNodes(static node => node is not (ArgumentListSyntax or TypeArgumentListSyntax))
             .OfType<SimpleNameSyntax>()
-            .Where(name => name.SpanStart >= call.Span.End)
-            .Select(static name => name.Identifier.ValueText);
+            .Where(name => name.SpanStart >= call.Span.End);
 
     /// <summary>Whether a member starts the next assertion on the same value.</summary>
     /// <param name="name">The name of the member.</param>

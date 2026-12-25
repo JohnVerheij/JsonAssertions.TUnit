@@ -141,7 +141,7 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
             && !HasCommentOutside(call.ArgumentList)
             && JsonSymbols.Written(assertion.Expected.Value).Type is var type
             && (type is null || !symbols.IsMoment(type))
-            && ComparesTheSame(call, assertion.DeepEquals);
+            && ComparesTheSame(call, assertion.DeepEquals, symbols);
     }
 
     /// <summary>Whether the assertion compares the same two values as <c>DeepEquals</c>. It has an overload for the text of a
@@ -149,8 +149,9 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// after <c>DeepEquals</c> can change one of the values before the assertion is awaited.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
     /// <param name="deepEquals">The call of <c>DeepEquals</c>.</param>
+    /// <param name="symbols">The JSON types.</param>
     /// <returns>Whether it does.</returns>
-    private bool ComparesTheSame(InvocationExpressionSyntax call, IInvocationOperation deepEquals)
+    private bool ComparesTheSame(InvocationExpressionSyntax call, IInvocationOperation deepEquals, JsonSymbols symbols)
     {
         var end = deepEquals.Syntax.Span.End;
         var rewritten = model.GetSpeculativeSymbolInfo(call.SpanStart, call.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol;
@@ -158,12 +159,14 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
             && SymbolEqualityComparer.Default.Equals(assertion.Parameters[0].Type, deepEquals.TargetMethod.Parameters[1].Type)
             && AssertionChain.Whole(call).DescendantNodes(node => !(node is ArgumentSyntax && node.SpanStart >= end)).OfType<ArgumentSyntax>()
                 .Where(argument => argument.SpanStart >= end)
-                .All(argument => HasNoEffect(model.GetOperation(argument.Expression, cancellationToken)));
+                .All(argument => model.GetOperation(argument, cancellationToken) is IArgumentOperation { Value: var value } && HasNoEffect(value))
+            && AssertionChain.MembersAfter(call).All(member => symbols.IsLibraryCode(model.GetSymbolInfo(member, cancellationToken).Symbol));
     }
 
     /// <summary>Whether getting a value runs no code of the test: a constant, a local, a parameter, or a text made of
     /// them.</summary>
-    /// <param name="value">The value.</param>
+    /// <param name="value">The value as the call gets it, so with its conversion to the type of the parameter: that one can
+    /// be code of the test.</param>
     /// <returns>Whether it does not.</returns>
     private static bool HasNoEffect(IOperation? value)
         => value is { ConstantValue.HasValue: true } or ILocalReferenceOperation or IParameterReferenceOperation
