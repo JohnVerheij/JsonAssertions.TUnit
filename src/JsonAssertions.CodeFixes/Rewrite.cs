@@ -15,8 +15,9 @@ namespace JsonAssertions.CodeFixes;
 /// <summary>The edits that turn a reported comparison into a call of <c>IsEquivalentJsonTo</c>: a new node for each old
 /// one.</summary>
 /// <param name="model">The document's semantic model.</param>
+/// <param name="symbols">The JSON types.</param>
 /// <param name="cancellationToken">The fix's token.</param>
-internal sealed class Rewrite(SemanticModel model, CancellationToken cancellationToken)
+internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, CancellationToken cancellationToken)
 {
     /// <summary>The name of the assertion.</summary>
     private const string AssertionName = "IsEquivalentJsonTo";
@@ -78,11 +79,11 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
 
         var symbols = JsonSymbols.Create(model.Compilation)!;
         var operation = Enumerable.Repeat(model.GetOperation(call, cancellationToken), 1).OfType<IInvocationOperation>().Single();
-        var rewrite = new Rewrite(model, cancellationToken);
+        var rewrite = new Rewrite(model, symbols, cancellationToken);
         rewrite.Edit(member.Name, static name => SyntaxFactory.IdentifierName(AssertionName).WithTriviaFrom(name));
         var isComplete = ParsedJsonComparison.Read(operation, symbols) is { } comparison
-            ? rewrite.AddComparison(call, operation, comparison, symbols)
-            : rewrite.AddDeepEquals(call, DeepEqualsAssertion.Read(operation, symbols)!, symbols);
+            ? rewrite.AddComparison(call, operation, comparison)
+            : rewrite.AddDeepEquals(call, DeepEqualsAssertion.Read(operation, symbols)!);
         return isComplete && rewrite.Compiles(call) ? rewrite : null;
     }
 
@@ -91,9 +92,8 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// <param name="call">The call.</param>
     /// <param name="operation">The call as an operation.</param>
     /// <param name="comparison">What the call compares.</param>
-    /// <param name="symbols">The JSON types.</param>
     /// <returns>Whether every comment and directive is kept, and no document can be <see langword="null"/>.</returns>
-    private bool AddComparison(InvocationExpressionSyntax call, IInvocationOperation operation, ParsedJsonComparison comparison, JsonSymbols symbols)
+    private bool AddComparison(InvocationExpressionSyntax call, IInvocationOperation operation, ParsedJsonComparison comparison)
     {
         var expected = Written(comparison.Expected);
         var position = call.ArgumentList.Arguments.IndexOf(expected);
@@ -118,10 +118,9 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// and the second is its argument.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
     /// <param name="assertion">The assertion.</param>
-    /// <param name="symbols">The JSON types.</param>
     /// <returns>Whether every comment and directive is kept, the values are still read in the order of the test (named
     /// arguments can have the second one first), and the same two are compared.</returns>
-    private bool AddDeepEquals(InvocationExpressionSyntax call, DeepEqualsAssertion assertion, JsonSymbols symbols)
+    private bool AddDeepEquals(InvocationExpressionSyntax call, DeepEqualsAssertion assertion)
     {
         var deepEquals = assertion.DeepEquals.Syntax;
         var actual = Written(assertion.Actual).Expression;
@@ -141,7 +140,7 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
             && !HasCommentOutside(call.ArgumentList)
             && JsonSymbols.Written(assertion.Expected.Value).Type is var type
             && (type is null || !symbols.IsMoment(type))
-            && ComparesTheSame(call, assertion.DeepEquals, symbols);
+            && ComparesTheSame(call, assertion.DeepEquals);
     }
 
     /// <summary>Whether the assertion compares the same two values as <c>DeepEquals</c>. It has an overload for the text of a
@@ -149,9 +148,8 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
     /// after <c>DeepEquals</c> can change one of the values before the assertion is awaited.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
     /// <param name="deepEquals">The call of <c>DeepEquals</c>.</param>
-    /// <param name="symbols">The JSON types.</param>
     /// <returns>Whether it does.</returns>
-    private bool ComparesTheSame(InvocationExpressionSyntax call, IInvocationOperation deepEquals, JsonSymbols symbols)
+    private bool ComparesTheSame(InvocationExpressionSyntax call, IInvocationOperation deepEquals)
     {
         var end = deepEquals.Syntax.Span.End;
         var rewritten = model.GetSpeculativeSymbolInfo(call.SpanStart, call.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol;
@@ -241,9 +239,9 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
             || (!(_comparesLater && IsKept(result)) && (CallWithLambda(result) is { } outer ? Compiles(outer) && TakesTheNewValue(outer, result) : IsConvertible(result)));
 
     /// <summary>Whether a call that takes a lambda does the same when the value of the lambda is another one: it is still the
-    /// same overload, and nothing reads the value. A method with a type parameter for it, such as <c>Assert.That</c> or
-    /// <c>Task.Run</c>, only hands it on, and the checks on an exception do not look at it. A method that takes an
-    /// <see langword="object"/> or a <c>JsonNode</c> can do anything with it.</summary>
+    /// same overload, and nothing reads the value. A method of TUnit or .NET with a type parameter for it, such as
+    /// <c>Assert.That</c> or <c>Task.Run</c>, only hands it on, and the checks on an exception do not look at it. A method of
+    /// the test, or one that takes an <see langword="object"/> or a <c>JsonNode</c>, can do anything with it.</summary>
     /// <param name="call">The call.</param>
     /// <param name="value">The result of the lambda.</param>
     /// <returns>Whether it does.</returns>
@@ -258,7 +256,8 @@ internal sealed class Rewrite(SemanticModel model, CancellationToken cancellatio
         var after = model.GetSpeculativeSymbolInfo(call.SpanStart, call.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol;
         return SymbolEqualityComparer.Default.Equals(Definition(before), Definition(after))
             && (value is not AwaitExpressionSyntax || !SymbolEqualityComparer.Default.Equals(before, after))
-            && AssertionChain.NamesAfter(call).Take(1).All(static name => name.StartsWith("Throws", StringComparison.Ordinal));
+            && AssertionChain.NamesAfter(call).Take(1).All(static name => name.StartsWith("Throws", StringComparison.Ordinal))
+            && symbols.IsLibraryCode(before);
     }
 
     /// <summary>Gets a method without the types it is called with.</summary>

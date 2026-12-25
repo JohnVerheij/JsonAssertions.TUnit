@@ -275,6 +275,8 @@ internal sealed class JsonComparisonAnalyzerTests
     [Arguments("await RetryAsync(async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue());")]
     [Arguments("await ReadAsync(async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue());")]
     [Arguments("await ReadNodeAsync(async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue());")]
+    [Arguments("await CheckAsync(async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue());\n        static async Task CheckAsync<T>(Func<Task<T>> check) => await Assert.That((object?)await check()).IsEqualTo(true);")]
+    [Arguments("await CheckAsync(async () => await Assert.That(document).IsEqualTo(document));\n        static async Task CheckAsync<T>(Func<Task<T>> check) => await Assert.That((object?)await check()).IsTypeOf<JsonDocument>();")]
     [Arguments("await Assert.That(async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue()).ThrowsNothing().And.IsEqualTo(true);")]
     [Arguments("var same = await Assert.That(async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue()).ThrowsNothing();")]
     [Arguments("var reason = both;\n        await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue().Because(reason);")]
