@@ -60,7 +60,7 @@ internal static class FixedDocument
         var (first, second) = Parts(calls);
         var (half, leftOfFirst) = await CreateMostAsync(model, first, cancellationToken).ConfigureAwait(false);
         var (all, leftOfSecond) = await CreateMostAsync(half, second, cancellationToken).ConfigureAwait(false);
-        return (all, [.. leftOfFirst, .. leftOfSecond]);
+        return (all, [.. leftOfFirst.Concat(leftOfSecond).OrderBy(static call => call.SpanStart)]);
     }
 
     /// <summary>Divides calls: those with another one inside them come after the others, as nothing says yet what they are about.
