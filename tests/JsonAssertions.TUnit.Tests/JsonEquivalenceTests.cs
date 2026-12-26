@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -124,24 +125,56 @@ internal sealed class JsonEquivalenceTests
 
         await Assert.That(() => OnASmallStackAsync(() => _ = JsonEquivalence.Compare(element, element, options))).ThrowsExactly<InsufficientExecutionStackException>();
         await Assert.That(() => OnASmallStackAsync(() => _ = JsonEquivalence.ContainsAll(element, element, options))).ThrowsExactly<InsufficientExecutionStackException>();
+    }
 
-        static Task OnASmallStackAsync(Action compare)
+    /// <summary>A path with more segments than the stack allows gives the same exception, also as an ignored path, which is
+    /// looked up before anything is compared.</summary>
+    /// <param name="segment">One segment of the path.</param>
+    /// <param name="open">The text that opens one level of the document.</param>
+    /// <param name="close">The text that closes it.</param>
+    /// <param name="ct">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("[0]", "[", "]")]
+    [Arguments("[*]", "[", "]")]
+    [Arguments(".a", "{\"a\":", "}")]
+    public async Task PathLongerThanTheStack_Throws(string segment, string open, string close, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const int Levels = 2_000;
+        var path = "$" + Repeat(segment);
+        using var document = JsonDocument.Parse($"{Repeat(open)}1{Repeat(close)}", new JsonDocumentOptions { MaxDepth = Levels });
+        var element = document.RootElement;
+        using var shallow = JsonDocument.Parse("1");
+        var other = shallow.RootElement;
+        var options = new JsonEquivalenceOptions().IgnorePath(path);
+
+        await Assert.That(() => OnASmallStackAsync(() => _ = JsonPath.ResolveAll(element, path))).ThrowsExactly<InsufficientExecutionStackException>();
+        await Assert.That(() => OnASmallStackAsync(() => _ = JsonEquivalence.Compare(other, element, options))).ThrowsExactly<InsufficientExecutionStackException>();
+        await Assert.That(() => OnASmallStackAsync(() => _ = JsonEquivalence.ContainsAll(other, element, options))).ThrowsExactly<InsufficientExecutionStackException>();
+
+        static string Repeat(string text) => new StringBuilder(text.Length * Levels).Insert(0, text, Levels).ToString();
+    }
+
+    /// <summary>Runs an action on a thread with a stack of 256 KB.</summary>
+    /// <param name="action">The action.</param>
+    /// <returns>A task that fails with the exception of a stack that is too small.</returns>
+    private static Task OnASmallStackAsync(Action action)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Thread(Run, maxStackSize: 256 * 1024) { IsBackground = true }.Start();
+        return completion.Task;
+
+        void Run()
         {
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            new Thread(Run, maxStackSize: 256 * 1024) { IsBackground = true }.Start();
-            return completion.Task;
-
-            void Run()
+            try
             {
-                try
-                {
-                    compare();
-                    completion.SetResult();
-                }
-                catch (InsufficientExecutionStackException exception)
-                {
-                    completion.SetException(exception);
-                }
+                action();
+                completion.SetResult();
+            }
+            catch (InsufficientExecutionStackException exception)
+            {
+                completion.SetException(exception);
             }
         }
     }

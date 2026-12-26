@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
@@ -122,6 +123,8 @@ public static class JsonPath
     /// <exception cref="ArgumentException"><paramref name="path"/> is malformed; see <see cref="Resolve"/>. The path is
     /// checked in full before any navigation. Also thrown when <paramref name="element"/> is <see langword="default"/>,
     /// which holds no JSON value.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The path has more segments, and <paramref name="element"/> as
+    /// many levels, than the stack of the thread allows.</exception>
     public static IReadOnlyList<JsonPathResolution> ResolveAll(JsonElement element, string path)
     {
         var segments = Parse(path);
@@ -246,6 +249,8 @@ public static class JsonPath
         StringBuilder prefix,
         List<JsonPathResolution> results)
     {
+        // Each segment of the path is a call; a stack overflow would end the test process.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (index == segments.Count)
         {
             results.Add(JsonPathResolution.Resolved(current, prefix.ToString()));

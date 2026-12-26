@@ -565,7 +565,7 @@ at Assert.That(received).IsEquivalentJsonTo(sent)
 ```
 
 - A `null` node is the JSON value `null`, as `JsonNode.Parse("null")` returns it. As a literal, write the text: `IsEquivalentJsonTo("null")`.
-- A node that cannot be written as JSON fails the assertion with the reason: one with a value that JSON does not have, such as `double.NaN`, one with a converter that throws, or one that is more than 1000 levels deep.
+- A node that cannot be written as JSON fails the assertion with the reason: one with a value that JSON does not have, such as `double.NaN`, one with a converter that throws, or one that is more than 1000 levels deep. An `OperationCanceledException` of a converter goes on to the test as it is.
 - Array items are compared in order, also of a `JsonArray`; `IgnoreArrayOrder()` allows any order.
 - Pass the `RootElement` of a `JsonDocument`, on either side. A `List<JsonNode>` is compared as a JSON array.
 - A failure that shows an object or array of a node has an emoji in it as its escape: `{"text":"done \uD83D\uDE00"}`.
