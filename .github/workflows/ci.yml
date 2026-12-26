@@ -29,7 +29,6 @@ jobs:
         analyzers/dotnet/cs/JsonAssertions.Analyzers.dll
         analyzers/dotnet/cs/JsonAssertions.CodeFixes.dll
       readme-samples: enforce
-      test-macos: false   # nothing in the package differs on macOS, and its runners are scarce
     permissions:
       contents: read
       id-token: write   # Codecov upload through OIDC
