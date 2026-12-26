@@ -13,12 +13,13 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace JsonAssertions.CodeFixes;
 
-/// <summary>Turns a reported comparison into a call of <c>IsEquivalentJsonTo</c>, when the rest of the test keeps its
-/// meaning.</summary>
+/// <summary>Turns a reported comparison into a call of <c>IsEquivalentJsonTo</c>. <see cref="FixedDocument"/> makes the edits
+/// and decides whether they can be made.</summary>
+/// <param name="reported">The reported call.</param>
 /// <param name="model">The document's semantic model.</param>
 /// <param name="symbols">The JSON types.</param>
 /// <param name="cancellationToken">The fix's token.</param>
-internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, CancellationToken cancellationToken)
+internal sealed class Rewrite(InvocationExpressionSyntax reported, SemanticModel model, JsonSymbols symbols, CancellationToken cancellationToken)
 {
     /// <summary>The name of the assertion.</summary>
     private const string AssertionName = "IsEquivalentJsonTo";
@@ -26,7 +27,7 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// <summary>The full name of <c>JsonNode</c>, which the workspace shortens where the file allows it.</summary>
     private const string NodeType = "global::System.Text.Json.Nodes.JsonNode";
 
-    /// <summary>The edits, each by the node it replaces. An edit gets that node with the edits inside it made.</summary>
+    /// <summary>The edits of <see cref="Edits"/>.</summary>
     private readonly Dictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> _edits = [];
 
     /// <summary>Whether the asserted value becomes another one: the node instead of the <see langword="bool"/> of
@@ -53,55 +54,37 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
         where TNode : SyntaxNode
         => node.DescendantNodesAndSelf().OfType<TNode>().First();
 
-    /// <summary>Gets the call that a diagnostic is on.</summary>
-    /// <param name="root">The root of the document's tree.</param>
-    /// <param name="diagnostic">The diagnostic.</param>
-    /// <returns>The call.</returns>
-    public static InvocationExpressionSyntax Call(SyntaxNode root, Diagnostic diagnostic)
-        => root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>()!;
+    /// <summary>Gets the edits, each by the node it replaces. An edit gets that node with the edits inside it made.</summary>
+    public IReadOnlyDictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> Edits => _edits;
 
-    /// <summary>Rewrites a reported call.</summary>
-    /// <param name="model">The document's semantic model.</param>
-    /// <param name="call">The call.</param>
-    /// <param name="cancellationToken">The fix's token.</param>
-    /// <returns>The document with the new call, or <see langword="null"/> when a comment or directive would be lost, when a
-    /// <c>JsonDocument</c> can be <see langword="null"/>, when the compiler would report an error or a warning that it does
-    /// not report now, such as for an assertion on a <c>JsonDocument</c> that a delegate gives, or when the code around the
-    /// call would mean something else.</returns>
-    public static async Task<SemanticModel?> CreateAsync(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
+    /// <summary>Gets the names after the call that belong to the same assertion, such as <c>Because</c>.</summary>
+    public IEnumerable<SyntaxNode> MembersOfTheAssertion => AssertionChain.UpToNextAssertion(reported);
+
+    /// <summary>Adds the edits for the new call.</summary>
+    /// <returns>Whether the new call keeps what the test says: not when a comment or directive would be lost, when a
+    /// <c>JsonDocument</c> can be <see langword="null"/>, or when the values can be other ones.</returns>
+    public bool AddEdits()
     {
-        if (call.Expression is not MemberAccessExpressionSyntax member || HasCommentOutside(member.Name))
+        if (reported.Expression is not MemberAccessExpressionSyntax member || HasCommentOutside(member.Name))
         {
-            return null;
+            return false;
         }
 
-        var symbols = JsonSymbols.Create(model.Compilation)!;
-        var operation = Enumerable.Repeat(model.GetOperation(call, cancellationToken), 1).OfType<IInvocationOperation>().Single();
-        var rewrite = new Rewrite(model, symbols, cancellationToken);
-        rewrite.Edit(member.Name, static name => SyntaxFactory.IdentifierName(AssertionName).WithTriviaFrom(name));
-        if (!rewrite.AddEdits(call, operation))
-        {
-            return null;
-        }
-
-        var code = await EditedCode.CreateAsync(model, call, rewrite._edits, cancellationToken).ConfigureAwait(false);
-        return rewrite.IsTheAssertion(code.After(call)) && rewrite.KeepsTheMeaning(call, code) ? code.Model : null;
-    }
-
-    /// <summary>Adds the edits for the arguments of a reported call.</summary>
-    /// <param name="call">The call.</param>
-    /// <param name="operation">The call as an operation.</param>
-    /// <returns>Whether the new call keeps what the test says.</returns>
-    private bool AddEdits(InvocationExpressionSyntax call, IInvocationOperation operation)
-    {
+        Edit(member.Name, static name => SyntaxFactory.IdentifierName(AssertionName).WithTriviaFrom(name));
+        var operation = Operation();
         if (ParsedJsonComparison.Read(operation, symbols) is { } comparison)
         {
-            return AddComparison(call, operation, comparison);
+            return AddComparison(reported, operation, comparison);
         }
 
         _deepEquals = DeepEqualsAssertion.Read(operation, symbols)!;
-        return AddDeepEquals(call, _deepEquals);
+        return AddDeepEquals(reported, _deepEquals);
     }
+
+    /// <summary>Gets the reported call as an operation.</summary>
+    /// <returns>The operation.</returns>
+    private IInvocationOperation Operation()
+        => Enumerable.Repeat(model.GetOperation(reported, cancellationToken), 1).OfType<IInvocationOperation>().Single();
 
     /// <summary>Adds the edits for <c>IsEqualTo</c> or <c>IsEquivalentTo</c>: only the expected value stays an argument, and
     /// a <c>JsonDocument</c> on either side becomes its root element.</summary>
@@ -133,10 +116,10 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// name, such as one of the test: that one can compare something else. In place of <c>DeepEquals</c> it also takes the
     /// expected value as that one does: the assertion has an overload for the text of a document, which a value that converts
     /// to a <see langword="string"/> as well would go to.</summary>
-    /// <param name="method">The method of the new call, or <see langword="null"/> when it does not compile.</param>
-    /// <returns>Whether it is.</returns>
-    private bool IsTheAssertion(ISymbol? method)
-        => method is IMethodSymbol assertion
+    /// <param name="code">The document with the new call.</param>
+    /// <returns>Whether it is: not when it does not compile.</returns>
+    public bool IsTheAssertion(EditedCode code)
+        => code.After(reported) is IMethodSymbol assertion
             && symbols.IsOfThisPackage(assertion)
             && (_deepEquals is null
                 || SymbolEqualityComparer.Default.Equals(assertion.Parameters[0].Type, _deepEquals.Expected.Parameter!.Type));
@@ -245,28 +228,36 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
             _ => JsonSymbols.Written(document.Value) is not IConditionalAccessOperation,
         };
 
-    /// <summary>Whether the code around the call keeps its meaning with the new assertion, and the compiler takes all of
-    /// it.</summary>
-    /// <param name="call">The call to rewrite.</param>
+    /// <summary>Whether the compiler says what the code around the call means: not next to a call that does not compile, nor in
+    /// a collection expression of a type with more than one <c>Add</c>, as nothing says which one gets the item.</summary>
     /// <param name="code">The document with the new call.</param>
-    /// <returns>Whether it does. Next to a call that does not compile it does not: nothing says what that one means.</returns>
-    private bool KeepsTheMeaning(InvocationExpressionSyntax call, EditedCode code)
+    /// <returns>Whether it does.</returns>
+    public bool IsInKnownCode(EditedCode code)
+        => reported.Ancestors().OfType<InvocationExpressionSyntax>().All(outer => code.Before(outer) is not null)
+            && Around(Operation()).OfType<ICollectionExpressionOperation>().All(HasOneAdd);
+
+    /// <summary>Whether what comes after the call, and the place of the whole expression, can use another result.</summary>
+    /// <param name="code">The document with the new call.</param>
+    /// <returns>Whether they can: also when nothing uses it.</returns>
+    public bool CanBeUsed(EditedCode code) => CanBeUsed(reported, code);
+
+    /// <summary>Gets the operations around another one.</summary>
+    /// <param name="operation">The operation.</param>
+    /// <returns>The operations, from the inside out.</returns>
+    private static IEnumerable<IOperation> Around(IOperation operation)
     {
-        SyntaxNode[] assertion = [.. AssertionChain.UpToNextAssertion(call)];
-        return call.Ancestors().OfType<InvocationExpressionSyntax>().All(outer => code.Before(outer) is not null)
-            && code.Members.All(member => code.IsTheSame(member) || (assertion.Contains(member) && IsLibraryCode(member, code)))
-            && code.Items.All(code.GoesToTheSameAdd)
-            && code.AddsNoDiagnostic()
-            && CanBeUsed(call, code);
+        for (var outer = operation.Parent; outer is not null; outer = outer.Parent)
+        {
+            yield return outer;
+        }
     }
 
-    /// <summary>Whether a member of the assertion, such as <c>Because</c>, is TUnit's or .NET's own, before and after: the new
-    /// assertion can have one of its own that does the same.</summary>
-    /// <param name="member">The member.</param>
-    /// <param name="code">The document with the new call.</param>
-    /// <returns>Whether it is.</returns>
-    private bool IsLibraryCode(SyntaxNode member, EditedCode code)
-        => symbols.IsLibraryCode(code.Before(member)) && symbols.IsLibraryCode(code.After(member));
+    /// <summary>Whether the type of a collection expression has no choice of <c>Add</c>, also not with the extension methods in
+    /// scope.</summary>
+    /// <param name="collection">The collection expression.</param>
+    /// <returns>Whether that is so.</returns>
+    private bool HasOneAdd(ICollectionExpressionOperation collection)
+        => model.LookupSymbols(reported.SpanStart, collection.Type, "Add", includeReducedExtensionMethods: true).Length <= 1;
 
     /// <summary>Whether what comes after a call, and the place of the whole expression, can use another result.</summary>
     /// <param name="call">The call.</param>

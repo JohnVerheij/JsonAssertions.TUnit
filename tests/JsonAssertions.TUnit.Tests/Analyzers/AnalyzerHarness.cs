@@ -89,7 +89,7 @@ internal static class AnalyzerHarness
             expected.AddRange(marks.Select(mark => Describe(mark.Id, Severity(analyzer, mark.Id), path, mark.Span)));
         }
 
-        var compilation = CSharpCompilation.Create("Snippet", trees, References(reference), CompilationOptions());
+        var compilation = CSharpCompilation.Create("Snippet", trees, References(reference), CompilationOptions(string.Empty));
         ThrowOnErrors(compilation, cancellationToken);
         var diagnostics = await compilation.WithAnalyzers([analyzer]).GetAnalyzerDiagnosticsAsync(cancellationToken);
 
@@ -308,7 +308,7 @@ internal static class AnalyzerHarness
             "Snippet",
             "Snippet",
             LanguageNames.CSharp,
-            compilationOptions: CompilationOptions(),
+            compilationOptions: CompilationOptions(text),
             parseOptions: ParseOptions,
             metadataReferences: References(static _ => true)));
         return workspace.AddDocument(project.Id, "Test0.cs", SourceText.From(text));
@@ -334,12 +334,18 @@ internal static class AnalyzerHarness
             "Snippet",
             [CSharpSyntaxTree.ParseText(source, ParseOptions, "/0/Test0.cs")],
             References(static _ => true),
-            CompilationOptions());
+            CompilationOptions(source));
 
-    /// <summary>The options every snippet compiles with: a library, nullable reference types on.</summary>
+    /// <summary>The options a snippet compiles with: nullable reference types on, and a program when it has top-level
+    /// statements, otherwise a library.</summary>
+    /// <param name="source">The source.</param>
     /// <returns>The options.</returns>
-    private static CSharpCompilationOptions CompilationOptions()
-        => new(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
+    private static CSharpCompilationOptions CompilationOptions(string source)
+        => new(
+            CSharpSyntaxTree.ParseText(source, ParseOptions).GetCompilationUnitRoot().Members.Any(SyntaxKind.GlobalStatement)
+                ? OutputKind.ConsoleApplication
+                : OutputKind.DynamicallyLinkedLibrary,
+            nullableContextOptions: NullableContextOptions.Enable);
 
     /// <summary>Throws when <paramref name="compilation"/> has errors.</summary>
     /// <param name="compilation">The compilation.</param>

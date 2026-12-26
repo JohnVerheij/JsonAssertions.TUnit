@@ -9,9 +9,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace JsonAssertions.CodeFixes;
 
-/// <summary>A document in which one call is rewritten, next to the document as it was. The compiler reads both, so that a
-/// fix can see whether the code around the call still means the same: the new call can give a lambda or a variable another
-/// type, and with it another overload to the method, the constructor or the collection that takes it.</summary>
+/// <summary>A document in which calls are rewritten, next to the document as it was. The compiler reads both, so that a fix can
+/// see whether the code around the calls still means the same: a new call can give a lambda or a variable another type, and
+/// with it another overload to the method, the constructor or the collection that takes it.</summary>
 internal sealed class EditedCode
 {
     /// <summary>How a symbol is written to compare it with one of the other document: in full, but without the nullable
@@ -22,10 +22,10 @@ internal sealed class EditedCode
     /// <summary>The document as it was.</summary>
     private readonly SemanticModel _before;
 
-    /// <summary>The method or field around the call.</summary>
-    private readonly MemberDeclarationSyntax _member;
+    /// <summary>The methods and fields around the calls.</summary>
+    private readonly IReadOnlyList<SyntaxNode> _members;
 
-    /// <summary>The nodes of <see cref="_member"/>, without those inside the call, each with the same node in the new
+    /// <summary>The nodes of <see cref="_members"/>, without those inside the calls, each with the same node in the new
     /// document.</summary>
     private readonly Dictionary<SyntaxNode, SyntaxNode> _nodes;
 
@@ -34,17 +34,22 @@ internal sealed class EditedCode
 
     /// <summary>Creates the pair of documents.</summary>
     /// <param name="before">The document's semantic model.</param>
-    /// <param name="call">The call that is rewritten.</param>
+    /// <param name="calls">The calls that are rewritten, in the order of the text.</param>
     /// <param name="after">The semantic model of the new document.</param>
-    /// <param name="rewritten">The new call.</param>
+    /// <param name="rewritten">The new calls, in the same order.</param>
     /// <param name="cancellationToken">The fix's token.</param>
-    private EditedCode(SemanticModel before, SyntaxNode call, SemanticModel after, SyntaxNode rewritten, CancellationToken cancellationToken)
+    private EditedCode(
+        SemanticModel before,
+        IReadOnlyList<SyntaxNode> calls,
+        SemanticModel after,
+        IReadOnlyList<SyntaxNode> rewritten,
+        CancellationToken cancellationToken)
     {
         _before = before;
         Model = after;
-        _member = MemberAround(call);
-        _nodes = _member.DescendantNodesAndSelf(node => node != call)
-            .Zip(MemberAround(rewritten).DescendantNodesAndSelf(node => node != rewritten), static (old, node) => (old, node))
+        _members = MembersAround(calls);
+        _nodes = NodesAround(_members, calls)
+            .Zip(NodesAround(MembersAround(rewritten), rewritten), static (old, node) => (old, node))
             .ToDictionary(static pair => pair.old, static pair => pair.node);
         _cancellationToken = cancellationToken;
     }
@@ -52,7 +57,7 @@ internal sealed class EditedCode
     /// <summary>Gets the semantic model of the new document.</summary>
     public SemanticModel Model { get; }
 
-    /// <summary>Gets the nodes around the call that each use a member: names, and what has no name, such as
+    /// <summary>Gets the nodes around the calls that each use a member: names, and what has no name, such as
     /// <c>new(...)</c> and <c>base(...)</c>. The other expressions give the member of a part of them once more.</summary>
     public IEnumerable<SyntaxNode> Members
         => _nodes.Keys.Where(static node => node is not (InvocationExpressionSyntax
@@ -62,29 +67,32 @@ internal sealed class EditedCode
             or ParenthesizedExpressionSyntax
             or PostfixUnaryExpressionSyntax));
 
-    /// <summary>Gets the items of the collection initializers around the call, each an argument of <c>Add</c>.</summary>
+    /// <summary>Gets the expressions around the calls.</summary>
+    public IEnumerable<ExpressionSyntax> Expressions => _nodes.Keys.OfType<ExpressionSyntax>();
+
+    /// <summary>Gets the items of the collection initializers around the calls, each an argument of <c>Add</c>.</summary>
     public IEnumerable<ExpressionSyntax> Items
-        => _nodes.Keys.OfType<ExpressionSyntax>().Where(static node => node.Parent.IsKind(SyntaxKind.CollectionInitializerExpression));
+        => Expressions.Where(static node => node.Parent.IsKind(SyntaxKind.CollectionInitializerExpression));
 
     /// <summary>Makes the edits.</summary>
     /// <param name="before">The document's semantic model.</param>
-    /// <param name="call">The call that is rewritten.</param>
-    /// <param name="edits">The new node for each old one inside the call.</param>
+    /// <param name="calls">The calls that are rewritten, in the order of the text and none inside another.</param>
+    /// <param name="edits">The new node for each old one inside the calls.</param>
     /// <param name="cancellationToken">The fix's token.</param>
     /// <returns>Both documents.</returns>
     public static async Task<EditedCode> CreateAsync(
         SemanticModel before,
-        SyntaxNode call,
+        IReadOnlyList<SyntaxNode> calls,
         IReadOnlyDictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> edits,
         CancellationToken cancellationToken)
     {
         var mark = new SyntaxAnnotation();
         var root = await before.SyntaxTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         var after = WithRoot(before, root.ReplaceNodes(
-            edits.Keys.Append(call),
+            edits.Keys.Concat(calls),
             (original, current) => edits.TryGetValue(original, out var edit) ? edit(current) : current.WithAdditionalAnnotations(mark)));
         var edited = await after.SyntaxTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
-        return new EditedCode(before, call, after, edited.GetAnnotatedNodes(mark).Single(), cancellationToken);
+        return new EditedCode(before, calls, after, [.. edited.GetAnnotatedNodes(mark)], cancellationToken);
     }
 
     /// <summary>Gets the semantic model of a document with another root.</summary>
@@ -97,10 +105,31 @@ internal sealed class EditedCode
         return model.Compilation.ReplaceSyntaxTree(model.SyntaxTree, tree).GetSemanticModel(tree);
     }
 
+    /// <summary>Gets the methods and fields around calls.</summary>
+    /// <param name="calls">The calls.</param>
+    /// <returns>The declarations, none inside another.</returns>
+    private static IReadOnlyList<SyntaxNode> MembersAround(IReadOnlyList<SyntaxNode> calls)
+    {
+        List<SyntaxNode> members = [.. calls.Select(MemberAround).Distinct()];
+        return [.. members.Where(member => !member.Ancestors().Any(members.Contains))];
+    }
+
     /// <summary>Gets the method or field around a call.</summary>
     /// <param name="call">The call.</param>
-    /// <returns>Its declaration: of the class for a call in the arguments of its base class.</returns>
-    private static MemberDeclarationSyntax MemberAround(SyntaxNode call) => call.FirstAncestorOrSelf<MemberDeclarationSyntax>()!;
+    /// <returns>Its declaration: of the class for a call in the arguments of its base class, and the whole file for one in
+    /// top-level statements, as each of those is a declaration of its own.</returns>
+    private static SyntaxNode MemberAround(SyntaxNode call)
+        => call.Ancestors().First(static node => node is CompilationUnitSyntax or (MemberDeclarationSyntax and not GlobalStatementSyntax));
+
+    /// <summary>Gets the nodes of declarations, without those inside the calls.</summary>
+    /// <param name="members">The declarations.</param>
+    /// <param name="calls">The calls.</param>
+    /// <returns>The nodes, in the order of the text.</returns>
+    private static IEnumerable<SyntaxNode> NodesAround(IReadOnlyList<SyntaxNode> members, IReadOnlyList<SyntaxNode> calls)
+    {
+        var inside = new HashSet<SyntaxNode>(calls);
+        return members.SelectMany(member => member.DescendantNodesAndSelf(node => !inside.Contains(node)));
+    }
 
     /// <summary>Gets what a node means now.</summary>
     /// <param name="node">The call or a node around it.</param>
@@ -126,6 +155,14 @@ internal sealed class EditedCode
             Definition(_before.GetCollectionInitializerSymbolInfo(item, _cancellationToken).Symbol),
             Definition(Model.GetCollectionInitializerSymbolInfo(Rewrite.Typed<ExpressionSyntax>(_nodes[item]), _cancellationToken).Symbol));
 
+    /// <summary>Whether an expression is still converted by the same operator, if by one.</summary>
+    /// <param name="expression">One of <see cref="Expressions"/>.</param>
+    /// <returns>Whether it is.</returns>
+    public bool IsConvertedTheSame(ExpressionSyntax expression)
+        => HasSameName(
+            Definition(_before.GetConversion(expression, _cancellationToken).MethodSymbol),
+            Definition(Model.GetConversion(_nodes[expression], _cancellationToken).MethodSymbol));
+
     /// <summary>Whether a call is one of the same method with the same types.</summary>
     /// <param name="call">A call around the call that is rewritten.</param>
     /// <returns>Whether it is.</returns>
@@ -139,13 +176,18 @@ internal sealed class EditedCode
             _before.GetTypeInfo(expression, _cancellationToken).ConvertedType,
             Model.GetTypeInfo(_nodes[expression], _cancellationToken).ConvertedType);
 
-    /// <summary>Whether the compiler reports no error and no warning that it does not report now, in the method or field
-    /// around the call.</summary>
+    /// <summary>Whether the compiler reports no error and no warning that it does not report now, in the methods and fields
+    /// around the calls.</summary>
     /// <returns>Whether that is so.</returns>
-    public bool AddsNoDiagnostic()
+    public bool AddsNoDiagnostic() => _members.All(AddsNoDiagnostic);
+
+    /// <summary>Whether the compiler reports no error and no warning in a declaration that it does not report now.</summary>
+    /// <param name="member">The declaration.</param>
+    /// <returns>Whether that is so.</returns>
+    private bool AddsNoDiagnostic(SyntaxNode member)
     {
-        var before = Reported(_before, _member);
-        return !Reported(Model, _nodes[_member]).Any(after => after.Skip(before[after.Key].Count()).Any());
+        var before = Reported(_before, member);
+        return !Reported(Model, _nodes[member]).Any(after => after.Skip(before[after.Key].Count()).Any());
     }
 
     /// <summary>Gets the errors and warnings of the compiler in a part of a document.</summary>

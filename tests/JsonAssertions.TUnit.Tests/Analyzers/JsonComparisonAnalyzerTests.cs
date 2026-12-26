@@ -247,6 +247,8 @@ internal sealed class JsonComparisonAnalyzerTests
     [Arguments("await Assert.That(nodes).All().Satisfy(item => (item.{|JSONA001:IsEqualTo|}(node)));", "await Assert.That(nodes).All().Satisfy(item => (item.IsEquivalentJsonTo(node)));")]
     [Arguments("await Assert.That(node).{|JSONA001:IsEqualTo|}(node).And.IsNotNull();", "await Assert.That(node).IsEquivalentJsonTo(node).And.IsNotNull();")]
     [Arguments("await CheckAsync(async () => await {|JSONA002:Assert.That(JsonNode.DeepEquals(node, obj)).IsTrue()|});\n        static Task CheckAsync(Func<Task> check) => check();", "await CheckAsync(async () => await Assert.That(node).IsEquivalentJsonTo(obj));\n        static Task CheckAsync(Func<Task> check) => check();")]
+    [Arguments("await Assert.That(obj).{|JSONA001:IsEquivalentTo|}(obj).Because(\"it echoes\").And.IsEquivalentJsonTo(\"{}\");", "await Assert.That(obj).IsEquivalentJsonTo(obj).Because(\"it echoes\").And.IsEquivalentJsonTo(\"{}\");")]
+    [Arguments("string none = null;\n        await Assert.That(node).{|JSONA001:IsEqualTo|}(node);", "string none = null;\n        await Assert.That(node).IsEquivalentJsonTo(node);")]
     [Arguments(
         "await {|JSONA002:Assert.That(JsonNode.DeepEquals(node, obj)).IsTrue()|} // it echoes\n            .Because(\"it echoes\");",
         "await Assert.That(node).IsEquivalentJsonTo(obj) // it echoes\n            .Because(\"it echoes\");")]
@@ -271,6 +273,8 @@ internal sealed class JsonComparisonAnalyzerTests
     [Arguments("JsonDocument? same = await Assert.That(document).IsEqualTo(document);")]
     [Arguments("await Assert.That(JsonNode.DeepEquals(node is JsonArray ? 5 : \"open\", node)).IsTrue();")]
     [Arguments("var same = Assert.That(node).IsEqualTo(node);\n        await same;")]
+    [Arguments("var check = () => Assert.That(node).IsEqualTo(node);\n        await check();")]
+    [Arguments("await Task.Run<object?>(async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue());")]
     [Arguments("Func<Task<bool>> check = async () => await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue();\n        await check();")]
     [Arguments("await Assert.That(maybe).IsEqualTo(element);")]
     [Arguments("await Assert.That(element).IsEquivalentTo(maybe);")]
@@ -290,6 +294,8 @@ internal sealed class JsonComparisonAnalyzerTests
     [Arguments("await (Assert.That(JsonNode.DeepEquals(node, node)).IsTrue()).Because(\"it echoes\").Or.IsEqualTo(true);")]
     [Arguments("object same = await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue();\n        same.ToString();")]
     [Arguments("await Assert.That(document).IsEqualTo(document).And.IsNotNull();")]
+    [Arguments("await Assert.That(document).IsEqualTo(document).And.IsSameReferenceAs(document);")]
+    [Arguments("await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue().And.IsTypeOf<bool>();")]
     [Arguments("await Assert.That(JsonNode.DeepEquals(node, both)).IsTrue();")]
     [Arguments("await Assert.That(JsonNode.DeepEquals(both, node)).IsTrue();")]
     [Arguments("await Assert.That(JsonNode.DeepEquals(obj, node)).IsTrue().Because(Reason());\n        string Reason() => obj.Remove(\"a\").ToString();")]
@@ -365,8 +371,8 @@ internal sealed class JsonComparisonAnalyzerTests
     }
 
     /// <summary>No fix is offered where the new assertion would make the code around it call another member of the test: a
-    /// constructor, an <c>Add</c> or an extension method with an overload for the new type. With one member there is a
-    /// fix.</summary>
+    /// constructor, an <c>Add</c>, an extension method or a conversion with an overload for the new type. With one member there
+    /// is a fix.</summary>
     /// <param name="statement">The code around the assertion.</param>
     /// <param name="overload">The overload for the new type.</param>
     /// <param name="cancellationToken">The test's token.</param>
@@ -380,6 +386,11 @@ internal sealed class JsonComparisonAnalyzerTests
     [Arguments("}\n\n    class ElementPoll : Poll\n    {\n        public ElementPoll(JsonElement value) : base(async () => await Assert.That(JsonElement.DeepEquals(value, value)).IsTrue()) { }", "partial class Poll { public Poll(Func<Task<JsonElement>> read) : this(() => (Task)read()) { } }")]
     [Arguments("await (Assert.That(node).IsEqualTo(node))?.Logged()!;", "static partial class Log { public static TUnit.Assertions.Conditions.EqualsAssertion<T> Logged<T>(this TUnit.Assertions.Conditions.EqualsAssertion<T> assertion) => assertion; }")]
     [Arguments("await Assert.That(node).IsEqualTo(node).Logged().And.IsNotNull();", "static partial class Log { public static TUnit.Assertions.Conditions.EqualsAssertion<T> Logged<T>(this TUnit.Assertions.Conditions.EqualsAssertion<T> assertion) => assertion; }")]
+    [Arguments("CheckList checks = [async () => await Assert.That(JsonElement.DeepEquals(element, element)).IsTrue()];\n        _ = checks;", "partial class CheckList { public void Add(Func<Task<JsonElement>> read) => Add(() => (Task)read()); }")]
+    [Arguments("CheckList checks = [async () => await Assert.That(JsonElement.DeepEquals(element, element)).IsTrue()];\n        _ = checks;", "static class CheckListExtensions { public static void Add(this CheckList checks, Func<Task<JsonElement>> read) => checks.Add(() => (Task)read()); }")]
+    [Arguments("await RunAsync(async () => await Assert.That(JsonElement.DeepEquals(element, element)).IsTrue());\n        static Task RunAsync(params CheckList checks) => checks[0]();", "partial class CheckList { public void Add(Func<Task<JsonElement>> read) => Add(() => (Task)read()); }")]
+    [Arguments("Audit audit = Assert.That(node).IsEqualTo(node);\n        _ = audit;", "partial class Audit { public static implicit operator Audit(TUnit.Assertions.Conditions.EqualsAssertion<JsonNode> assertion) => new(); }")]
+    [Arguments("Audit audit = text is null ? Assert.That(node).IsEqualTo(node) : new Audit();\n        _ = audit;", "partial class Audit { public static implicit operator Audit(TUnit.Assertions.Conditions.EqualsAssertion<JsonNode> assertion) => new(); }")]
     public async Task Fix_AnotherMemberOfTheTestWouldBeCalled_IsNotOffered(string statement, string overload, CancellationToken cancellationToken)
     {
         var source = Snippet(statement) + """
@@ -394,6 +405,13 @@ internal sealed class JsonComparisonAnalyzerTests
                 public void Add(Func<Task> check) => Add(check, 1);
 
                 public void Add(Func<Task> check, int times) => _ = check;
+            }
+
+            public partial class CheckList : List<Func<Task>>;
+
+            public partial class Audit
+            {
+                public static implicit operator Audit(Assertion<JsonNode> assertion) => new();
             }
 
             public static partial class Log
@@ -441,6 +459,7 @@ internal sealed class JsonComparisonAnalyzerTests
     [Arguments("await ReadPropertiesAsync(async () => await Assert.That(JsonNode.DeepEquals(obj, node)).IsTrue());")]
     [Arguments("await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue().Missing();")]
     [Arguments("await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue().Missing(1);")]
+    [Arguments("await Assert.That(array).IsEqualTo(array).And.IsNotEmpty();")]
     public async Task Fix_CallThatDoesNotCompile_IsNotOffered(string statement, CancellationToken cancellationToken)
     {
         var source = Snippet(statement);
@@ -472,6 +491,72 @@ internal sealed class JsonComparisonAnalyzerTests
         var expected = Snippet($"await Checks.PollBothAsync({Fixed}, {Check});");
 
         await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
+    }
+
+    /// <summary>A fix-all changes both comparisons of one chain, also when the <c>And</c> between them is another one of TUnit
+    /// after the fix.</summary>
+    /// <param name="first">The first comparison.</param>
+    /// <param name="second">The second comparison.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("IsEqualTo(array)", "IsEquivalentTo(array, CollectionOrdering.Matching)")]
+    [Arguments("IsEquivalentTo(array, CollectionOrdering.Matching)", "IsEqualTo(array)")]
+    public async Task FixAll_ChangesAWholeChain(string first, string second, CancellationToken cancellationToken)
+    {
+        var source = Snippet($"await Assert.That(array).{first}.And.{second};");
+        var expected = Snippet("await Assert.That(array).IsEquivalentJsonTo(array).And.IsEquivalentJsonTo(array);");
+
+        await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
+    }
+
+    /// <summary>A fix-all changes the comparisons of a whole file: of methods, fields, and the arguments of a base class whose
+    /// own members have some too.</summary>
+    [Test]
+    public async Task FixAll_ChangesTheWholeFile(CancellationToken cancellationToken)
+    {
+        const string Compared = "Assert.That(node).IsEqualTo(node)";
+        const string Fixed = "Assert.That(node).IsEquivalentJsonTo(node)";
+        var source = Snippet($$"""
+            await {{Compared}};
+                    bool same = await Assert.That(JsonNode.DeepEquals(node, node)).IsTrue();
+                    await {{Compared}};
+                }
+
+                private readonly Func<JsonNode, Task> check = async node => await {{Compared}};
+
+                private sealed class Echo(JsonNode node) : Lazy<Func<Task>>(() => async () => await {{Compared}})
+                {
+                    public async Task CheckAsync(JsonNode node) => await {{Compared}};
+                }
+
+                private static async Task CheckAsync(JsonNode node)
+                {
+                    await {{Compared}};
+            """);
+
+        await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken))
+            .IsEqualTo(source.Replace(Compared, Fixed, StringComparison.Ordinal));
+    }
+
+    /// <summary>A fix in top-level statements looks at the whole file, as each statement is a declaration of its own.</summary>
+    /// <param name="ordering">The ordering of the comparison.</param>
+    /// <param name="fixes">How many fixes there are: none that leaves a constant that nothing uses.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("any", 0)]
+    [Arguments("CollectionOrdering.Any", 1)]
+    public async Task Fix_TopLevelStatements_AddsNoWarning(string ordering, int fixes, CancellationToken cancellationToken)
+    {
+        var source = AnalyzerHarness.Usings + $$"""
+            const CollectionOrdering any = CollectionOrdering.Any;
+            var array = new JsonArray();
+            await Assert.That(array).IsEquivalentTo(array, {{ordering}});
+            """;
+
+        await Assert.That(await AnalyzerHarness.DiagnosticsAsync(new JsonComparisonAnalyzer(), source, cancellationToken)).HasSingleItem();
+        await Assert.That(await AnalyzerHarness.FixTitlesAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).Count().IsEqualTo(fixes);
     }
 
     /// <summary>A fix-all changes an assertion inside an argument of <c>DeepEquals</c> too, in either argument.</summary>

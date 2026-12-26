@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using JsonAssertions.Analyzers;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace JsonAssertions.CodeFixes;
+
+/// <summary>A document in which reported comparisons are calls of <c>IsEquivalentJsonTo</c>, when the rest of it keeps its
+/// meaning.</summary>
+internal static class FixedDocument
+{
+    /// <summary>Gets the call that a diagnostic is on.</summary>
+    /// <param name="root">The root of the document's tree.</param>
+    /// <param name="diagnostic">The diagnostic.</param>
+    /// <returns>The call.</returns>
+    public static InvocationExpressionSyntax Call(SyntaxNode root, Diagnostic diagnostic)
+        => root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>()!;
+
+    /// <summary>Rewrites reported calls and leaves those without a fix. They are rewritten together, so that the compiler reads
+    /// the document once; when that cannot be, each half is, the second one in the document with the first. So two calls that
+    /// together change what the code around both means do not both get a fix.</summary>
+    /// <param name="model">The document's semantic model.</param>
+    /// <param name="calls">The calls, tracked by the document's root and in the order of the text.</param>
+    /// <param name="cancellationToken">The fix's token.</param>
+    /// <returns>The document with the new calls.</returns>
+    public static async Task<SemanticModel> CreateAllAsync(SemanticModel model, IReadOnlyList<InvocationExpressionSyntax> calls, CancellationToken cancellationToken)
+    {
+        var root = await model.SyntaxTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
+        if (await CreateAsync(model, [.. calls.Select(call => root.GetCurrentNode(call)!)], cancellationToken).ConfigureAwait(false) is { } rewritten)
+        {
+            return rewritten;
+        }
+
+        if (calls.Count is 1)
+        {
+            return model;
+        }
+
+        var half = calls.Count / 2;
+        var first = await CreateAllAsync(model, [.. calls.Take(half)], cancellationToken).ConfigureAwait(false);
+        return await CreateAllAsync(first, [.. calls.Skip(half)], cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Rewrites reported calls.</summary>
+    /// <param name="model">The document's semantic model.</param>
+    /// <param name="calls">The calls, in the order of the text.</param>
+    /// <param name="cancellationToken">The fix's token.</param>
+    /// <returns>The document with the new calls, or <see langword="null"/> when one of them would not keep what the test says,
+    /// when the compiler would report an error or a warning that it does not report now, such as for an assertion on a
+    /// <c>JsonDocument</c> that a delegate gives, when the code around the calls would mean something else, or when one is
+    /// inside another: nothing says yet what the outer one is about.</returns>
+    public static async Task<SemanticModel?> CreateAsync(SemanticModel model, IReadOnlyList<InvocationExpressionSyntax> calls, CancellationToken cancellationToken)
+    {
+        var symbols = JsonSymbols.Create(model.Compilation)!;
+        List<Rewrite> rewrites = [.. calls.Select(call => new Rewrite(call, model, symbols, cancellationToken))];
+        if (Edits(calls, rewrites) is not { } edits)
+        {
+            return null;
+        }
+
+        var code = await EditedCode.CreateAsync(model, calls, edits, cancellationToken).ConfigureAwait(false);
+        return rewrites.TrueForAll(rewrite => rewrite.IsTheAssertion(code) && rewrite.IsInKnownCode(code))
+            && KeepsTheMeaning(rewrites, code, symbols)
+            && rewrites.TrueForAll(rewrite => rewrite.CanBeUsed(code))
+                ? code.Model
+                : null;
+    }
+
+    /// <summary>Gets the edits for new calls.</summary>
+    /// <param name="calls">The calls.</param>
+    /// <param name="rewrites">The new call for each.</param>
+    /// <returns>The edits, or <see langword="null"/> when a call has none or is inside another one.</returns>
+    private static Dictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>>? Edits(IReadOnlyList<InvocationExpressionSyntax> calls, List<Rewrite> rewrites)
+    {
+        var all = new HashSet<SyntaxNode>(calls);
+        return rewrites.TrueForAll(static rewrite => rewrite.AddEdits()) && !calls.Any(call => call.Ancestors().Any(all.Contains))
+            ? rewrites.SelectMany(static rewrite => rewrite.Edits).ToDictionary(static edit => edit.Key, static edit => edit.Value)
+            : null;
+    }
+
+    /// <summary>Whether the code around the calls keeps its meaning with the new assertions, and the compiler takes all of it. A
+    /// member of a new assertion, such as <c>Because</c>, can be one of its own that does the same, when it is TUnit's or .NET's
+    /// before and after.</summary>
+    /// <param name="rewrites">The new calls.</param>
+    /// <param name="code">The document with them.</param>
+    /// <param name="symbols">The JSON types.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool KeepsTheMeaning(IReadOnlyList<Rewrite> rewrites, EditedCode code, JsonSymbols symbols)
+    {
+        var assertions = new HashSet<SyntaxNode>(rewrites.SelectMany(static rewrite => rewrite.MembersOfTheAssertion));
+        return code.Members.All(member => code.IsTheSame(member)
+                || (assertions.Contains(member) && symbols.IsLibraryCode(code.Before(member)) && symbols.IsLibraryCode(code.After(member))))
+            && code.Expressions.All(code.IsConvertedTheSame)
+            && code.Items.All(code.GoesToTheSameAdd)
+            && code.AddsNoDiagnostic();
+    }
+}
