@@ -176,22 +176,21 @@ internal sealed class EditedCode
             _before.GetTypeInfo(expression, _cancellationToken).ConvertedType,
             Model.GetTypeInfo(_nodes[expression], _cancellationToken).ConvertedType);
 
-    /// <summary>Whether the compiler reports no error and no warning in a statement around the calls that it does not report
-    /// there now. In a method or field it looks at every statement: a fix can change what a later one is about.</summary>
+    /// <summary>Whether the compiler reports no error and no warning in a place around the calls that it does not report there
+    /// now. It looks at the whole method or field: a fix can change what a later statement is about.</summary>
     /// <returns>Whether that is so.</returns>
     public bool AddsNoDiagnostic()
     {
-        List<SyntaxNode> places = [.. _nodes.Keys.Where(node => node is StatementSyntax || _members.Contains(node))];
-        var before = Reported(_before, _members, places.ToDictionary(static place => place));
-        return !Reported(Model, _members.Select(member => _nodes[member]), places.ToDictionary(place => _nodes[place]))
+        var before = Reported(_before, _members, _nodes.Keys.ToDictionary(static node => node));
+        return !Reported(Model, _members.Select(member => _nodes[member]), _nodes.ToDictionary(static pair => pair.Value, static pair => pair.Key))
             .Any(after => after.Skip(before[after.Key].Count()).Any());
     }
 
     /// <summary>Gets the errors and warnings of the compiler in declarations.</summary>
     /// <param name="model">The semantic model of one of the two documents.</param>
     /// <param name="members">The declarations.</param>
-    /// <param name="places">The declarations and their statements, each with the same one in the document as it was.</param>
-    /// <returns>The errors and warnings, by ID and by the statement or declaration they are in. One that is outside the
+    /// <param name="places">The declarations and the nodes in them, each with the same one in the document as it was.</param>
+    /// <returns>The errors and warnings, by ID and by the smallest of the nodes they are in. One that is outside the
     /// declaration, such as for a file that ends too early, counts as in it.</returns>
     private ILookup<(string Id, SyntaxNode Place), Diagnostic> Reported(SemanticModel model, IEnumerable<SyntaxNode> members, Dictionary<SyntaxNode, SyntaxNode> places)
     {

@@ -20,28 +20,47 @@ internal static class FixedDocument
     public static InvocationExpressionSyntax Call(SyntaxNode root, Diagnostic diagnostic)
         => root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>()!;
 
-    /// <summary>Rewrites reported calls and leaves those without a fix. They are rewritten together, so that the compiler reads
-    /// the document once; when that cannot be, each part is, the second one in the document with the first. So two calls that
-    /// together change what the code around both means do not both get a fix.</summary>
+    /// <summary>Rewrites reported calls and leaves those without a fix. As one call can have a fix only once another one is
+    /// rewritten, those that are left get another turn for as long as a turn rewrites one.</summary>
     /// <param name="model">The document's semantic model.</param>
     /// <param name="calls">The calls, tracked by the document's root and in the order of the text.</param>
     /// <param name="cancellationToken">The fix's token.</param>
     /// <returns>The document with the new calls.</returns>
     public static async Task<SemanticModel> CreateAllAsync(SemanticModel model, IReadOnlyList<InvocationExpressionSyntax> calls, CancellationToken cancellationToken)
     {
+        var (current, left) = await CreateMostAsync(model, calls, cancellationToken).ConfigureAwait(false);
+        return left.Count is 0 || left.Count == calls.Count
+            ? current
+            : await CreateAllAsync(current, left, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Rewrites reported calls, each in one turn. They are rewritten together, so that the compiler reads the document
+    /// once; when that cannot be, each part is, the second one in the document with the first. So two calls that together change
+    /// what the code around both means do not both get a fix.</summary>
+    /// <param name="model">The document's semantic model.</param>
+    /// <param name="calls">The calls, tracked by the document's root and in the order of the text.</param>
+    /// <param name="cancellationToken">The fix's token.</param>
+    /// <returns>The document with the new calls, and the calls that it does not have, in the order of the text.</returns>
+    private static async Task<(SemanticModel Model, IReadOnlyList<InvocationExpressionSyntax> Left)> CreateMostAsync(
+        SemanticModel model,
+        IReadOnlyList<InvocationExpressionSyntax> calls,
+        CancellationToken cancellationToken)
+    {
         var root = await model.SyntaxTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         if (await CreateAsync(model, [.. calls.Select(call => root.GetCurrentNode(call)!)], cancellationToken).ConfigureAwait(false) is { } rewritten)
         {
-            return rewritten;
+            return (rewritten, []);
         }
 
         if (calls.Count is 1)
         {
-            return model;
+            return (model, calls);
         }
 
         var (first, second) = Parts(calls);
-        return await CreateAllAsync(await CreateAllAsync(model, first, cancellationToken).ConfigureAwait(false), second, cancellationToken).ConfigureAwait(false);
+        var (half, leftOfFirst) = await CreateMostAsync(model, first, cancellationToken).ConfigureAwait(false);
+        var (all, leftOfSecond) = await CreateMostAsync(half, second, cancellationToken).ConfigureAwait(false);
+        return (all, [.. leftOfFirst, .. leftOfSecond]);
     }
 
     /// <summary>Divides calls: those with another one inside them come after the others, as nothing says yet what they are about.

@@ -550,6 +550,31 @@ internal sealed class JsonComparisonAnalyzerTests
         await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
     }
 
+    /// <summary>A fix-all changes a chain in which every comparison but the last has a fix only once the next one is
+    /// changed.</summary>
+    [Test]
+    public async Task FixAll_ChangesAChainFromItsEnd(CancellationToken cancellationToken)
+    {
+        const string Rest = "\n        Assertion<JsonNode> kept = Assert.That(node).IsEqualTo<JsonNode?>(node);\n        await kept;";
+        var source = Snippet($"JsonValue value = JsonValue.Create(1);\n        await Assert.That(value).IsEqualTo(obj).And.IsEqualTo(value).And.IsEqualTo(value);{Rest}");
+        var expected = Snippet($"JsonValue value = JsonValue.Create(1);\n        await Assert.That(value).IsEquivalentJsonTo(obj).And.IsEquivalentJsonTo(value).And.IsEquivalentJsonTo(value);{Rest.Replace("IsEqualTo<JsonNode?>", "IsEquivalentJsonTo", StringComparison.Ordinal)}");
+
+        await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
+    }
+
+    /// <summary>A fix-all leaves a comparison whose fix adds a warning in the same statement in which another fix takes the same
+    /// warning away.</summary>
+    [Test]
+    public async Task FixAll_WarningThatMovesInAStatement_IsNew(CancellationToken cancellationToken)
+    {
+        const string Start = "(Assertion<JsonNode> first, Assertion<JsonNode?> second) = (Assert.That(node).";
+        const string End = ", Assert.That(node).IsEqualTo<JsonNode?>(node));\n        await first;\n        await second;";
+        var source = Snippet($"{Start}IsEqualTo<JsonNode?>(node){End}");
+        var expected = Snippet($"{Start}IsEquivalentJsonTo(node){End}");
+
+        await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
+    }
+
     /// <summary>A fix-all leaves a comparison whose fix adds a warning, also when another fix takes the same warning away.</summary>
     [Test]
     public async Task FixAll_WarningThatMovesToAnotherStatement_IsNew(CancellationToken cancellationToken)
