@@ -118,8 +118,18 @@ internal sealed class JsonSymbols
     /// has several JSON texts, such as one that ends in <c>Z</c> and one that ends in <c>+00:00</c>.</summary>
     /// <param name="type">The type.</param>
     /// <returns>Whether it is.</returns>
-    public bool IsMoment(ITypeSymbol type)
+    private bool IsMoment(ITypeSymbol type)
         => WithoutNullable(type) is var moment && (moment.SpecialType is SpecialType.System_DateTime || Is(moment, _dateTimeOffset));
+
+    /// <summary>Whether an operation makes JSON of a <c>DateTime</c> or a <c>DateTimeOffset</c>: a conversion to
+    /// <c>JsonNode</c>, or a call of <c>JsonValue.Create</c>.</summary>
+    /// <param name="operation">The operation.</param>
+    /// <returns>Whether it does.</returns>
+    public bool IsJsonOfAMoment(IOperation operation)
+        => IsParsedJson(operation.Type)
+            && (operation is IConversionOperation || (operation is IInvocationOperation call && string.Equals(call.TargetMethod.Name, "Create", StringComparison.Ordinal)))
+            && operation.ChildOperations.Select(static child => child is IArgumentOperation argument ? argument.Value : child)
+                .Any(child => Written(child).Type is { } type && IsMoment(type));
 
     /// <summary>Whether a member of an assertion is TUnit's or .NET's own. Another one, such as an extension method of the
     /// test, can do anything.</summary>

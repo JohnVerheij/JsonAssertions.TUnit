@@ -335,7 +335,7 @@ internal sealed class ParsedJsonEquivalenceTests
         static JsonNode Nested(int value) => Enumerable.Range(0, 200).Aggregate((JsonNode)value, static (inner, _) => new JsonArray(inner));
     }
 
-    /// <summary>A node with as many levels as can be written is compared, in either way to compare arrays.</summary>
+    /// <summary>A node with as many levels as can be written is compared, of arrays as well as of objects.</summary>
     /// <param name="cancellationToken">The test's token.</param>
     /// <returns>The test.</returns>
     [Test]
@@ -383,12 +383,12 @@ internal sealed class ParsedJsonEquivalenceTests
         await Assert.That(asserted).IsSameReferenceAs(order);
     }
 
-    /// <summary>The four cases where the assertion and <c>DeepEquals</c> say something else, as the README lists them for
+    /// <summary>The cases where the assertion and <c>DeepEquals</c> say something else, as the README lists them for
     /// JSONA002.</summary>
     /// <param name="cancellationToken">The test's token.</param>
     /// <returns>The test.</returns>
     [Test]
-    public async Task DeepEquals_DiffersInFourCases(CancellationToken cancellationToken)
+    public async Task DeepEquals_DiffersInTheListedCases(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var repeated = Element("""{"a":1,"a":2}""");
@@ -421,6 +421,16 @@ internal sealed class ParsedJsonEquivalenceTests
         var anyCase = JsonNode.Parse("""{"A":1}""", new JsonNodeOptions { PropertyNameCaseInsensitive = true });
         await Assert.That(JsonNode.DeepEquals(lower, anyCase)).IsTrue();
         await Assert.That(async () => await Assert.That(lower).IsEquivalentJsonTo(anyCase)).Throws<AssertionException>();
+
+        await Assert.That(JsonNode.DeepEquals(Levels(1001), Levels(1001))).IsTrue();
+        await Assert.That(async () => await Assert.That(Levels(1001)).IsEquivalentJsonTo(Levels(1001))).Throws<AssertionException>();
+
+        JsonNode half = "a\uD83D";
+        JsonNode replaced = "a\uFFFD";
+        await Assert.That(JsonNode.DeepEquals(half, replaced)).IsFalse();
+        await Assert.That(half).IsEquivalentJsonTo(replaced);
+
+        static JsonNode Levels(int count) => Enumerable.Range(0, count).Aggregate((JsonNode)1, static (inner, _) => new JsonArray(inner));
     }
 
     private static string BeforeTheCall(string message) => message[..message.IndexOf("at Assert.That", StringComparison.Ordinal)];

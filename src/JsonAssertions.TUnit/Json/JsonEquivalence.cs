@@ -55,7 +55,7 @@ public static class JsonEquivalence
     /// <see langword="default"/>, which holds no JSON value: two default elements would otherwise compare as
     /// equivalent.</exception>
     /// <exception cref="InsufficientExecutionStackException">Both elements are nested deeper than the stack of the thread
-    /// allows, which takes more than a thousand levels.</exception>
+    /// allows: a stack of 1 MB takes more than 700 levels.</exception>
     public static JsonDifference? Compare(JsonElement expected, JsonElement actual, JsonEquivalenceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -98,7 +98,7 @@ public static class JsonEquivalence
     /// <exception cref="ArgumentException"><paramref name="expected"/> or <paramref name="actual"/> is
     /// <see langword="default"/>, which holds no JSON value: two default elements would otherwise match.</exception>
     /// <exception cref="InsufficientExecutionStackException">Both elements are nested deeper than the stack of the thread
-    /// allows, which takes more than a thousand levels.</exception>
+    /// allows: a stack of 1 MB takes more than 700 levels.</exception>
     public static IReadOnlyList<JsonDifference> ContainsAll(JsonElement expected, JsonElement actual, JsonEquivalenceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

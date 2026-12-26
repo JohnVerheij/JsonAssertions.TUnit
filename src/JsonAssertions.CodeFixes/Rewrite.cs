@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using JsonAssertions.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -12,8 +13,8 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace JsonAssertions.CodeFixes;
 
-/// <summary>The edits that turn a reported comparison into a call of <c>IsEquivalentJsonTo</c>: a new node for each old
-/// one.</summary>
+/// <summary>Turns a reported comparison into a call of <c>IsEquivalentJsonTo</c>, when the rest of the test keeps its
+/// meaning.</summary>
 /// <param name="model">The document's semantic model.</param>
 /// <param name="symbols">The JSON types.</param>
 /// <param name="cancellationToken">The fix's token.</param>
@@ -32,18 +33,9 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// <c>DeepEquals</c>, or the root element instead of the <c>JsonDocument</c>.</summary>
     private bool _changesValue;
 
-    /// <summary>Whether the values are compared later than before: <c>DeepEquals</c> compares them where it is called, the
-    /// assertion where it is awaited.</summary>
-    private bool _comparesLater;
-
-    /// <summary>Gets the nodes to replace.</summary>
-    public IEnumerable<SyntaxNode> Nodes => _edits.Keys;
-
-    /// <summary>Gets the new node for an old one.</summary>
-    /// <param name="original">One of <see cref="Nodes"/>.</param>
-    /// <param name="current">The same node with the edits inside it made.</param>
-    /// <returns>The new node.</returns>
-    public SyntaxNode Replace(SyntaxNode original, SyntaxNode current) => _edits[original](current);
+    /// <summary>The assertion with <c>DeepEquals</c> that the new call replaces, if it does. That one compares the values where
+    /// it is called, the new one where it is awaited.</summary>
+    private DeepEqualsAssertion? _deepEquals;
 
     /// <summary>Adds an edit.</summary>
     /// <typeparam name="TNode">The type of the node.</typeparam>
@@ -57,22 +49,28 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// <typeparam name="TNode">The type of the node.</typeparam>
     /// <param name="node">The node.</param>
     /// <returns>The node.</returns>
-    private static TNode Typed<TNode>(SyntaxNode node)
+    internal static TNode Typed<TNode>(SyntaxNode node)
         where TNode : SyntaxNode
         => node.DescendantNodesAndSelf().OfType<TNode>().First();
 
-    /// <summary>Makes the edits for a diagnostic.</summary>
+    /// <summary>Gets the call that a diagnostic is on.</summary>
     /// <param name="root">The root of the document's tree.</param>
-    /// <param name="model">The document's semantic model.</param>
     /// <param name="diagnostic">The diagnostic.</param>
+    /// <returns>The call.</returns>
+    public static InvocationExpressionSyntax Call(SyntaxNode root, Diagnostic diagnostic)
+        => root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>()!;
+
+    /// <summary>Rewrites a reported call.</summary>
+    /// <param name="model">The document's semantic model.</param>
+    /// <param name="call">The call.</param>
     /// <param name="cancellationToken">The fix's token.</param>
-    /// <returns>The edits, or <see langword="null"/> when a comment or directive would be lost, when a <c>JsonDocument</c>
-    /// can be <see langword="null"/>, when the rewritten assertion would not compile, such as one on a <c>JsonDocument</c>
-    /// that a delegate gives, or when what comes after it would mean something else.</returns>
-    public static Rewrite? Create(SyntaxNode root, SemanticModel model, Diagnostic diagnostic, CancellationToken cancellationToken)
+    /// <returns>The document with the new call, or <see langword="null"/> when a comment or directive would be lost, when a
+    /// <c>JsonDocument</c> can be <see langword="null"/>, when the compiler would report an error or a warning that it does
+    /// not report now, such as for an assertion on a <c>JsonDocument</c> that a delegate gives, or when the code around the
+    /// call would mean something else.</returns>
+    public static async Task<SemanticModel?> CreateAsync(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
     {
-        var call = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>()!;
-        if (call.Expression is not MemberAccessExpressionSyntax member)
+        if (call.Expression is not MemberAccessExpressionSyntax member || HasCommentOutside(member.Name))
         {
             return null;
         }
@@ -81,10 +79,28 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
         var operation = Enumerable.Repeat(model.GetOperation(call, cancellationToken), 1).OfType<IInvocationOperation>().Single();
         var rewrite = new Rewrite(model, symbols, cancellationToken);
         rewrite.Edit(member.Name, static name => SyntaxFactory.IdentifierName(AssertionName).WithTriviaFrom(name));
-        var isComplete = ParsedJsonComparison.Read(operation, symbols) is { } comparison
-            ? rewrite.AddComparison(call, operation, comparison)
-            : rewrite.AddDeepEquals(call, DeepEqualsAssertion.Read(operation, symbols)!);
-        return isComplete && rewrite.Compiles(call) ? rewrite : null;
+        if (!rewrite.AddEdits(call, operation))
+        {
+            return null;
+        }
+
+        var code = await EditedCode.CreateAsync(model, call, rewrite._edits, cancellationToken).ConfigureAwait(false);
+        return rewrite.IsTheAssertion(code.After(call)) && rewrite.KeepsTheMeaning(call, code) ? code.Model : null;
+    }
+
+    /// <summary>Adds the edits for the arguments of a reported call.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="operation">The call as an operation.</param>
+    /// <returns>Whether the new call keeps what the test says.</returns>
+    private bool AddEdits(InvocationExpressionSyntax call, IInvocationOperation operation)
+    {
+        if (ParsedJsonComparison.Read(operation, symbols) is { } comparison)
+        {
+            return AddComparison(call, operation, comparison);
+        }
+
+        _deepEquals = DeepEqualsAssertion.Read(operation, symbols)!;
+        return AddDeepEquals(call, _deepEquals);
     }
 
     /// <summary>Adds the edits for <c>IsEqualTo</c> or <c>IsEquivalentTo</c>: only the expected value stays an argument, and
@@ -92,8 +108,7 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// <param name="call">The call.</param>
     /// <param name="operation">The call as an operation.</param>
     /// <param name="comparison">What the call compares.</param>
-    /// <returns>Whether every comment and directive is kept, no document can be <see langword="null"/>, and the new call is
-    /// one of <c>IsEquivalentJsonTo</c>.</returns>
+    /// <returns>Whether every comment and directive is kept, and no document can be <see langword="null"/>.</returns>
     private bool AddComparison(InvocationExpressionSyntax call, IInvocationOperation operation, ParsedJsonComparison comparison)
     {
         var expected = Written(comparison.Expected);
@@ -111,22 +126,28 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
             Edit(Written(asserted).Expression, RootElement);
         }
 
-        return canRead && !HasCommentOutside(call.ArgumentList, expected.FullSpan) && NewAssertion(call) is not null;
+        return canRead && !HasCommentOutside(call.ArgumentList, expected.FullSpan);
     }
 
-    /// <summary>Gets the assertion that a call becomes with these edits.</summary>
-    /// <param name="call">The call to rewrite.</param>
-    /// <returns>This package's <c>IsEquivalentJsonTo</c>, or <see langword="null"/> when the call does not compile or is one
-    /// of another assertion with that name, such as one of the test: that one can compare something else.</returns>
-    private IMethodSymbol? NewAssertion(InvocationExpressionSyntax call)
-        => After(call) is IMethodSymbol assertion && symbols.IsOfThisPackage(assertion) ? assertion : null;
+    /// <summary>Whether a new call is one of this package's <c>IsEquivalentJsonTo</c>, and not of another assertion with that
+    /// name, such as one of the test: that one can compare something else. In place of <c>DeepEquals</c> it also takes the
+    /// expected value as that one does: the assertion has an overload for the text of a document, which a value that converts
+    /// to a <see langword="string"/> as well would go to.</summary>
+    /// <param name="method">The method of the new call, or <see langword="null"/> when it does not compile.</param>
+    /// <returns>Whether it is.</returns>
+    private bool IsTheAssertion(ISymbol? method)
+        => method is IMethodSymbol assertion
+            && symbols.IsOfThisPackage(assertion)
+            && (_deepEquals is null
+                || SymbolEqualityComparer.Default.Equals(assertion.Parameters[0].Type, _deepEquals.Expected.Parameter!.Type));
 
     /// <summary>Adds the edits for <c>IsTrue()</c> after <c>DeepEquals</c>: the assertion is on the first of the two values,
     /// and the second is its argument.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
     /// <param name="assertion">The assertion.</param>
     /// <returns>Whether every comment and directive is kept, the values are still read in the order of the test (named
-    /// arguments can have the second one first), and the same two are compared.</returns>
+    /// arguments can have the second one first), and the same two are compared: a date in the call has another JSON text than
+    /// the same moment can have in the other document.</returns>
     private bool AddDeepEquals(InvocationExpressionSyntax call, DeepEqualsAssertion assertion)
     {
         var deepEquals = assertion.DeepEquals.Syntax;
@@ -141,31 +162,23 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
         });
         Edit(call.ArgumentList, list => list.AddArguments(SyntaxFactory.Argument(expectedNode)));
         _changesValue = true;
-        _comparesLater = true;
         return actual.SpanStart < expected.SpanStart
             && !HasCommentOutside(deepEquals, actual.Span, expected.Span)
             && !HasCommentOutside(call.ArgumentList)
-            && JsonSymbols.Written(assertion.Expected.Value).Type is var type
-            && (type is null || !symbols.IsMoment(type))
-            && ComparesTheSame(call, assertion.DeepEquals);
+            && !assertion.DeepEquals.Descendants().Any(symbols.IsJsonOfAMoment)
+            && KeepsTheValues(call, deepEquals.Span.End);
     }
 
-    /// <summary>Whether the assertion compares the same two values as <c>DeepEquals</c>. It has an overload for the text of a
-    /// document, which an expected value that converts to a <see langword="string"/> as well would go to, and an argument
-    /// after <c>DeepEquals</c> can change one of the values before the assertion is awaited.</summary>
+    /// <summary>Whether nothing after <c>DeepEquals</c> can change one of the values before the assertion is awaited: no
+    /// argument and no member that is code of the test.</summary>
     /// <param name="call">The call of <c>IsTrue</c>.</param>
-    /// <param name="deepEquals">The call of <c>DeepEquals</c>.</param>
-    /// <returns>Whether it does.</returns>
-    private bool ComparesTheSame(InvocationExpressionSyntax call, IInvocationOperation deepEquals)
-    {
-        var end = deepEquals.Syntax.Span.End;
-        return NewAssertion(call) is { } assertion
-            && SymbolEqualityComparer.Default.Equals(assertion.Parameters[0].Type, deepEquals.TargetMethod.Parameters[1].Type)
-            && AssertionChain.Whole(call).DescendantNodes(node => !(node is ArgumentSyntax && node.SpanStart >= end)).OfType<ArgumentSyntax>()
+    /// <param name="end">The end of the call of <c>DeepEquals</c>.</param>
+    /// <returns>Whether that is so.</returns>
+    private bool KeepsTheValues(InvocationExpressionSyntax call, int end)
+        => AssertionChain.Whole(call).DescendantNodes(node => !(node is ArgumentSyntax && node.SpanStart >= end)).OfType<ArgumentSyntax>()
                 .Where(argument => argument.SpanStart >= end)
                 .All(argument => model.GetOperation(argument, cancellationToken) is IArgumentOperation { Value: var value } && HasNoEffect(value))
             && AssertionChain.MembersAfter(call).All(member => symbols.IsLibraryCode(model.GetSymbolInfo(member, cancellationToken).Symbol));
-    }
 
     /// <summary>Whether getting a value runs no code of the test: a constant, a local, a parameter, or a text made of
     /// them.</summary>
@@ -232,27 +245,57 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
             _ => JsonSymbols.Written(document.Value) is not IConditionalAccessOperation,
         };
 
-    /// <summary>Whether the assertion compiles with these edits, together with what is called on it and what its result is
-    /// used for, and the next assertion in the chain is still the same one, about the same value.</summary>
+    /// <summary>Whether the code around the call keeps its meaning with the new assertion, and the compiler takes all of
+    /// it.</summary>
     /// <param name="call">The call to rewrite.</param>
-    /// <returns>Whether it does.</returns>
-    private bool Compiles(InvocationExpressionSyntax call)
+    /// <param name="code">The document with the new call.</param>
+    /// <returns>Whether it does. Next to a call that does not compile it does not: nothing says what that one means.</returns>
+    private bool KeepsTheMeaning(InvocationExpressionSyntax call, EditedCode code)
     {
-        var chain = AssertionChain.Whole(call);
-        return !(_changesValue && AssertionChain.NamesAfter(call).Any(AssertionChain.IsNextAssertion))
-            && After(chain) is not null
-            && AssertionChain.NextAssertions(call).All(IsTheSameMethod)
-            && CanBeUsed(chain.Parent as AwaitExpressionSyntax ?? chain);
+        SyntaxNode[] assertion = [.. AssertionChain.UpToNextAssertion(call)];
+        return call.Ancestors().OfType<InvocationExpressionSyntax>().All(outer => code.Before(outer) is not null)
+            && code.Members.All(member => code.IsTheSame(member) || (assertion.Contains(member) && IsLibraryCode(member, code)))
+            && code.Items.All(code.GoesToTheSameAdd)
+            && code.AddsNoDiagnostic()
+            && CanBeUsed(call, code);
     }
 
-    /// <summary>Whether the place of an expression can still use it with these edits.</summary>
+    /// <summary>Whether a member of the assertion, such as <c>Because</c>, is TUnit's or .NET's own, before and after: the new
+    /// assertion can have one of its own that does the same.</summary>
+    /// <param name="member">The member.</param>
+    /// <param name="code">The document with the new call.</param>
+    /// <returns>Whether it is.</returns>
+    private bool IsLibraryCode(SyntaxNode member, EditedCode code)
+        => symbols.IsLibraryCode(code.Before(member)) && symbols.IsLibraryCode(code.After(member));
+
+    /// <summary>Whether what comes after a call, and the place of the whole expression, can use another result.</summary>
+    /// <param name="call">The call.</param>
+    /// <param name="code">The document with the new call.</param>
+    /// <returns>Whether they can: also when nothing uses it.</returns>
+    private bool CanBeUsed(InvocationExpressionSyntax call, EditedCode code)
+    {
+        var chain = AssertionChain.Whole(call);
+        var result = chain.Parent as AwaitExpressionSyntax ?? chain;
+        return !(_changesValue && AssertionChain.NamesAfter(call).Any(AssertionChain.IsNextAssertion))
+            && (IsUnused(result) || CanBeRead(result, code));
+    }
+
+    /// <summary>Whether what reads the result of an expression can read another one: not an assertion on values that the test
+    /// can still change before it runs, and not another value.</summary>
     /// <param name="result">The expression.</param>
-    /// <returns>Whether it can: also when nothing uses it, but not when a call then takes another overload for the
-    /// lambda.</returns>
-    private bool CanBeUsed(ExpressionSyntax result)
-        => CallWithLambda(result) is { } outer
-            ? IsTheSameMethod(outer) && (IsUnused(result) || (!ComparesTooLate(result) && Compiles(outer) && TakesTheNewValue(outer, result)))
-            : IsUnused(result) || (!ComparesTooLate(result) && IsConvertible(result));
+    /// <param name="code">The document with the new call.</param>
+    /// <returns>Whether it can.</returns>
+    private bool CanBeRead(ExpressionSyntax result, EditedCode code)
+    {
+        if (_deepEquals is not null && IsKept(result))
+        {
+            return false;
+        }
+
+        return CallWithLambda(result) is { } outer
+            ? CanBeUsed(outer, code) && TakesTheNewValue(outer, result, code)
+            : !(_changesValue && result is AwaitExpressionSyntax) && code.HasTheSameUse(result);
+    }
 
     /// <summary>Whether a call that takes a lambda does the same when the value of the lambda is another one, as nothing reads
     /// it. A method of TUnit or .NET with a type parameter for it, such as <c>Assert.That</c> or <c>Task.Run</c>, only hands it
@@ -260,35 +303,13 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// <see langword="object"/> or a <c>JsonNode</c>, can do anything with it.</summary>
     /// <param name="call">The call.</param>
     /// <param name="value">The result of the lambda.</param>
+    /// <param name="code">The document with the new call.</param>
     /// <returns>Whether it does.</returns>
-    private bool TakesTheNewValue(InvocationExpressionSyntax call, ExpressionSyntax value)
+    private bool TakesTheNewValue(InvocationExpressionSyntax call, ExpressionSyntax value, EditedCode code)
         => !_changesValue
-            || ((value is not AwaitExpressionSyntax || !SymbolEqualityComparer.Default.Equals(Before(call), After(call)))
+            || ((value is not AwaitExpressionSyntax || !code.HasTheSameTypes(call))
                 && AssertionChain.NamesAfter(call).Take(1).All(static name => name.StartsWith("Throws", StringComparison.Ordinal))
-                && symbols.IsLibraryCode(Before(call)));
-
-    /// <summary>Whether a call is still one of the same method with these edits, apart from the types it is called
-    /// with.</summary>
-    /// <param name="call">The call.</param>
-    /// <returns>Whether it is.</returns>
-    private bool IsTheSameMethod(ExpressionSyntax call)
-        => SymbolEqualityComparer.Default.Equals(Before(call)?.OriginalDefinition, After(call)?.OriginalDefinition);
-
-    /// <summary>Gets what an expression means now.</summary>
-    /// <param name="expression">The expression.</param>
-    /// <returns>The method or property, or <see langword="null"/> when it does not compile.</returns>
-    private ISymbol? Before(ExpressionSyntax expression) => model.GetSymbolInfo(expression, cancellationToken).Symbol;
-
-    /// <summary>Gets what an expression means with these edits.</summary>
-    /// <param name="expression">The expression.</param>
-    /// <returns>The method or property, or <see langword="null"/> when it does not compile.</returns>
-    private ISymbol? After(ExpressionSyntax expression)
-        => model.GetSpeculativeSymbolInfo(expression.SpanStart, expression.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Symbol;
-
-    /// <summary>Whether an expression would compare the values later than before.</summary>
-    /// <param name="result">The expression.</param>
-    /// <returns>Whether it would.</returns>
-    private bool ComparesTooLate(ExpressionSyntax result) => _comparesLater && IsKept(result);
+                && symbols.IsLibraryCode(code.Before(call)));
 
     /// <summary>Whether an expression is an assertion that has not run yet, so that the test can change the values before it
     /// does. A <c>Task</c>, as <c>AssertAsync()</c> returns, has compared them.</summary>
@@ -306,16 +327,6 @@ internal sealed class Rewrite(SemanticModel model, JsonSymbols symbols, Cancella
     /// <returns>The call, or <see langword="null"/> for an expression that is no such result.</returns>
     private static InvocationExpressionSyntax? CallWithLambda(ExpressionSyntax result)
         => result.Parent is LambdaExpressionSyntax { Parent: ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } } } ? call : null;
-
-    /// <summary>Whether an expression still has a type that its place takes with these edits. An awaited assertion gives the
-    /// asserted value, so that has to stay the same one.</summary>
-    /// <param name="result">The expression.</param>
-    /// <returns>Whether it does.</returns>
-    private bool IsConvertible(ExpressionSyntax result)
-        => !(_changesValue && result is AwaitExpressionSyntax)
-            && model.Compilation.HasImplicitConversion(
-                model.GetSpeculativeTypeInfo(result.SpanStart, result.ReplaceNodes(Nodes, Replace), SpeculativeBindingOption.BindAsExpression).Type,
-                model.GetTypeInfo(result, cancellationToken).ConvertedType);
 
     /// <summary>Whether nothing uses the value of an expression: it is a statement, or the whole body of a method or lambda
     /// that returns no value.</summary>
