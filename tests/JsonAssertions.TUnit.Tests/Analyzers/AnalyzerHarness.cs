@@ -226,7 +226,8 @@ internal static class AnalyzerHarness
         throw new InvalidOperationException("The fix did not converge in 20 rounds.");
     }
 
-    /// <summary>Fixes every diagnostic of <paramref name="text"/> with one fix-all over the document.</summary>
+    /// <summary>Fixes every diagnostic of <paramref name="text"/> with one fix-all over the document. The fix-all gets them from
+    /// the last to the first: the compiler promises no order, and gives the later call of a chain first.</summary>
     /// <param name="analyzer">The analyzer.</param>
     /// <param name="fix">The code fix.</param>
     /// <param name="text">The source.</param>
@@ -245,7 +246,7 @@ internal static class AnalyzerHarness
             FixAllScope.Document,
             codeActionEquivalenceKey: null,
             fix.FixableDiagnosticIds,
-            new KnownDiagnostics(diagnostics),
+            new KnownDiagnostics([.. diagnostics.Reverse()]),
             cancellationToken);
         var action = await provider.GetFixAsync(context)
             ?? throw new InvalidOperationException("The fix-all provider made no code action.");

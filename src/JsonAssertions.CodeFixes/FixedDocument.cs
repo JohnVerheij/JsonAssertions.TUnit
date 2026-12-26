@@ -21,7 +21,7 @@ internal static class FixedDocument
         => root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>()!;
 
     /// <summary>Rewrites reported calls and leaves those without a fix. They are rewritten together, so that the compiler reads
-    /// the document once; when that cannot be, each half is, the second one in the document with the first. So two calls that
+    /// the document once; when that cannot be, each part is, the second one in the document with the first. So two calls that
     /// together change what the code around both means do not both get a fix.</summary>
     /// <param name="model">The document's semantic model.</param>
     /// <param name="calls">The calls, tracked by the document's root and in the order of the text.</param>
@@ -40,9 +40,21 @@ internal static class FixedDocument
             return model;
         }
 
-        var half = calls.Count / 2;
-        var first = await CreateAllAsync(model, [.. calls.Take(half)], cancellationToken).ConfigureAwait(false);
-        return await CreateAllAsync(first, [.. calls.Skip(half)], cancellationToken).ConfigureAwait(false);
+        var (first, second) = Parts(calls);
+        return await CreateAllAsync(await CreateAllAsync(model, first, cancellationToken).ConfigureAwait(false), second, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Divides calls: those with another one inside them come after the others, as nothing says yet what they are about.
+    /// The first comparison of a chain is inside the next one. Without such a call it is half of them.</summary>
+    /// <param name="calls">The calls, two or more.</param>
+    /// <returns>Both parts, neither empty.</returns>
+    private static (IReadOnlyList<InvocationExpressionSyntax> First, IReadOnlyList<InvocationExpressionSyntax> Second) Parts(IReadOnlyList<InvocationExpressionSyntax> calls)
+    {
+        var around = new HashSet<SyntaxNode>(calls.SelectMany(static call => call.Ancestors()));
+        var parts = calls.ToLookup(around.Contains);
+        return parts[true].Any()
+            ? ([.. parts[false]], [.. parts[true]])
+            : ([.. calls.Take(calls.Count / 2)], [.. calls.Skip(calls.Count / 2)]);
     }
 
     /// <summary>Rewrites reported calls.</summary>

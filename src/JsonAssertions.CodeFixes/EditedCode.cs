@@ -176,28 +176,33 @@ internal sealed class EditedCode
             _before.GetTypeInfo(expression, _cancellationToken).ConvertedType,
             Model.GetTypeInfo(_nodes[expression], _cancellationToken).ConvertedType);
 
-    /// <summary>Whether the compiler reports no error and no warning that it does not report now, in the methods and fields
-    /// around the calls.</summary>
+    /// <summary>Whether the compiler reports no error and no warning in a statement around the calls that it does not report
+    /// there now. In a method or field it looks at every statement: a fix can change what a later one is about.</summary>
     /// <returns>Whether that is so.</returns>
-    public bool AddsNoDiagnostic() => _members.All(AddsNoDiagnostic);
-
-    /// <summary>Whether the compiler reports no error and no warning in a declaration that it does not report now.</summary>
-    /// <param name="member">The declaration.</param>
-    /// <returns>Whether that is so.</returns>
-    private bool AddsNoDiagnostic(SyntaxNode member)
+    public bool AddsNoDiagnostic()
     {
-        var before = Reported(_before, member);
-        return !Reported(Model, _nodes[member]).Any(after => after.Skip(before[after.Key].Count()).Any());
+        List<SyntaxNode> places = [.. _nodes.Keys.Where(node => node is StatementSyntax || _members.Contains(node))];
+        var before = Reported(_before, _members, places.ToDictionary(static place => place));
+        return !Reported(Model, _members.Select(member => _nodes[member]), places.ToDictionary(place => _nodes[place]))
+            .Any(after => after.Skip(before[after.Key].Count()).Any());
     }
 
-    /// <summary>Gets the errors and warnings of the compiler in a part of a document.</summary>
-    /// <param name="model">The document's semantic model.</param>
-    /// <param name="node">The part.</param>
-    /// <returns>The errors and warnings, by ID.</returns>
-    private ILookup<string, Diagnostic> Reported(SemanticModel model, SyntaxNode node)
-        => model.GetDiagnostics(node.Span, _cancellationToken)
-            .Where(static diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning)
-            .ToLookup(static diagnostic => diagnostic.Id, StringComparer.Ordinal);
+    /// <summary>Gets the errors and warnings of the compiler in declarations.</summary>
+    /// <param name="model">The semantic model of one of the two documents.</param>
+    /// <param name="members">The declarations.</param>
+    /// <param name="places">The declarations and their statements, each with the same one in the document as it was.</param>
+    /// <returns>The errors and warnings, by ID and by the statement or declaration they are in. One that is outside the
+    /// declaration, such as for a file that ends too early, counts as in it.</returns>
+    private ILookup<(string Id, SyntaxNode Place), Diagnostic> Reported(SemanticModel model, IEnumerable<SyntaxNode> members, Dictionary<SyntaxNode, SyntaxNode> places)
+    {
+        return members.SelectMany(member => model.GetDiagnostics(member.Span, _cancellationToken)
+                .Where(static diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning)
+                .Select(diagnostic => (Diagnostic: diagnostic, Place: PlaceOf(diagnostic, member))))
+            .ToLookup(pair => (pair.Diagnostic.Id, places[pair.Place]), static pair => pair.Diagnostic);
+
+        SyntaxNode PlaceOf(Diagnostic diagnostic, SyntaxNode member)
+            => member.AncestorsAndSelf().Last().FindNode(diagnostic.Location.SourceSpan).AncestorsAndSelf().FirstOrDefault(places.ContainsKey) ?? member;
+    }
 
     /// <summary>Gets the declaration of a member, without the types it is used with.</summary>
     /// <param name="member">The member.</param>

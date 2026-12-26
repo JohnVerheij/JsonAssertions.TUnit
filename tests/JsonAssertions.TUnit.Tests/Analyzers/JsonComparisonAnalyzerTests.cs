@@ -470,6 +470,28 @@ internal sealed class JsonComparisonAnalyzerTests
         await Assert.That(await AnalyzerHarness.FixTitlesAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEmpty();
     }
 
+    /// <summary>A fix is offered in a test that is still being written: an error of the compiler that is there now is no new
+    /// one, wherever in the file it is reported.</summary>
+    /// <param name="end">What the file ends with after the comparison.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("")]
+    [Arguments("\n")]
+    [Arguments("\n    }\n")]
+    [Arguments("\n        Missing();\n    }\n}\n")]
+    [Arguments("\n        Missing(\n    }\n}\n")]
+    [Arguments("\n    }}\n}\n")]
+    public async Task Fix_UnfinishedFile_IsOffered(string end, CancellationToken cancellationToken)
+    {
+        const string Comparison = "await Assert.That(node).IsEqualTo(node);";
+        var source = Snippet(Comparison);
+        source = source[..(source.IndexOf(Comparison, StringComparison.Ordinal) + Comparison.Length)] + end;
+
+        await Assert.That((await AnalyzerHarness.AnalyzeAsync(new JsonComparisonAnalyzer(), source, cancellationToken)).Errors).IsNotEmpty();
+        await Assert.That(await AnalyzerHarness.FixTitlesAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).HasSingleItem();
+    }
+
     /// <summary>A fix-all changes what has a fix and leaves the rest.</summary>
     [Test]
     public async Task FixAll_LeavesWhatHasNoFix(CancellationToken cancellationToken)
@@ -506,6 +528,36 @@ internal sealed class JsonComparisonAnalyzerTests
     {
         var source = Snippet($"await Assert.That(array).{first}.And.{second};");
         var expected = Snippet("await Assert.That(array).IsEquivalentJsonTo(array).And.IsEquivalentJsonTo(array);");
+
+        await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
+    }
+
+    /// <summary>A fix-all changes every comparison of a chain, also when the later one has a fix only once the first is
+    /// changed.</summary>
+    /// <param name="chain">The comparisons.</param>
+    /// <param name="fixedChain">The comparisons after the fix-all.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("node).IsEqualTo(obj).And.IsEqualTo(array).And.IsEqualTo(node)", "node).IsEquivalentJsonTo(obj).And.IsEquivalentJsonTo(array).And.IsEquivalentJsonTo(node)")]
+    [Arguments("node).IsEqualTo(element).And.IsEqualTo(document)", "node).IsEquivalentJsonTo(element).And.IsEquivalentJsonTo(document.RootElement)")]
+    [Arguments("obj).IsEqualTo(node).And.IsEqualTo(obj)", "obj).IsEquivalentJsonTo(node).And.IsEquivalentJsonTo(obj)")]
+    public async Task FixAll_ChangesAChainFromItsStart(string chain, string fixedChain, CancellationToken cancellationToken)
+    {
+        var source = Snippet($"await Assert.That({chain};\n        await Assert.That(node).IsEqualTo(node);\n        await Assert.That({chain};");
+        var expected = Snippet($"await Assert.That({fixedChain};\n        await Assert.That(node).IsEquivalentJsonTo(node);\n        await Assert.That({fixedChain};");
+
+        await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
+    }
+
+    /// <summary>A fix-all leaves a comparison whose fix adds a warning, also when another fix takes the same warning away.</summary>
+    [Test]
+    public async Task FixAll_WarningThatMovesToAnotherStatement_IsNew(CancellationToken cancellationToken)
+    {
+        const string First = "Assertion<JsonNode> first = Assert.That(node).";
+        const string Second = "Assertion<JsonNode?> second = Assert.That(node).IsEqualTo<JsonNode?>(node);\n        await first;\n        await second;";
+        var source = Snippet($"{First}IsEqualTo<JsonNode?>(node);\n        {Second}");
+        var expected = Snippet($"{First}IsEquivalentJsonTo(node);\n        {Second}");
 
         await Assert.That(await AnalyzerHarness.FixAllAsync(new JsonComparisonAnalyzer(), new IsEquivalentJsonToCodeFixProvider(), source, cancellationToken)).IsEqualTo(expected);
     }
