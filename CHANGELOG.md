@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`IgnorePath("user.name")`**, and `ScrubPath("user.name")` of `JsonCanonicalizer`, also left out a property whose own name is `user.name`, next to a `user` object with a `name`. No path can name such a property, so now it is compared, or kept. A canonical text in which that value was the scrub token now shows the value itself, so take it out of the JSON first when it must not be in a snapshot.
+- **`IgnorePath("user.name")`**, and `ScrubPath("user.name")` of `JsonCanonicalizer`, also left out a property whose own name is `user.name`, next to a `user` object with a `name`. No path can name such a property, so now it is compared, or kept. A canonical text in which that value was the scrub token now shows the value itself, and so can the message of a failed comparison: take it out of the JSON first when it must not be in a snapshot or a test report.
 - **`IsEquivalentJsonTo` and `ContainsJson` on a `JsonElement`** that was read with a raised `MaxDepth` and is nested thousands of levels deep ended the test process with a stack overflow. They now throw `InsufficientExecutionStackException`, and so do `JsonEquivalence.Compare`, `JsonEquivalence.ContainsAll` and, for a path of thousands of segments, `JsonPath.ResolveAll`.
 
 ## [0.11.2] - 2026-12-25: failures keep the exception that caused them

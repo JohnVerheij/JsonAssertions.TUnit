@@ -158,24 +158,11 @@ internal sealed class JsonEquivalenceTests
 
     /// <summary>Runs an action on a thread with a stack of 256 KB.</summary>
     /// <param name="action">The action.</param>
-    /// <returns>A task that fails with the exception of a stack that is too small.</returns>
+    /// <returns>A task that completes when the action is done, or fails with its exception.</returns>
     private static Task OnASmallStackAsync(Action action)
     {
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        new Thread(Run, maxStackSize: 256 * 1024) { IsBackground = true }.Start();
-        return completion.Task;
-
-        void Run()
-        {
-            try
-            {
-                action();
-                completion.SetResult();
-            }
-            catch (InsufficientExecutionStackException exception)
-            {
-                completion.SetException(exception);
-            }
-        }
+        var run = new Task(action);
+        new Thread(() => run.RunSynchronously(TaskScheduler.Default), maxStackSize: 256 * 1024) { IsBackground = true }.Start();
+        return run;
     }
 }
