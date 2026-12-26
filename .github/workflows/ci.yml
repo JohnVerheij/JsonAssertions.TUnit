@@ -24,6 +24,10 @@ jobs:
     with:
       package: JsonAssertions
       has-core: false
+      # The analyzers and their code fixes ship in the package, packed by path from their own builds.
+      expected-package-files: |
+        analyzers/dotnet/cs/JsonAssertions.Analyzers.dll
+        analyzers/dotnet/cs/JsonAssertions.CodeFixes.dll
       readme-samples: enforce
       test-macos: false   # nothing in the package differs on macOS, and its runners are scarce
     permissions:

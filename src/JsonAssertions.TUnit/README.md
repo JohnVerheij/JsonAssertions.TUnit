@@ -33,7 +33,7 @@ Each path / value / shape entry point is available over a JSON `string`, a `Syst
 | `HasNonEmptyJsonString(path)` | Asserts the value at `path` is a non-empty JSON string. |
 | `HasJsonArrayLength(path, length)` | Asserts the value at `path` is a JSON array of the given length. |
 | `HasNonEmptyJsonArray(path)` / `HasEmptyJsonArray(path)` | Asserts the value at `path` is a non-empty / empty JSON array. |
-| `IsEquivalentJsonTo(expected)` / `IsEquivalentJsonTo(expected, configure)` over a JSON `string` or `JsonElement` | Asserts the whole document is structurally equivalent to `expected`, independent of property order and number form (`1` == `1.0`). The configure callback sets `IgnorePath` and `IgnoreArrayOrder`. |
+| `IsEquivalentJsonTo(expected)` / `IsEquivalentJsonTo(expected, configure)` over a JSON `string`, a `JsonElement`, or a `JsonNode`, `JsonObject` or `JsonArray` *(nodes v0.12.0+)* | Asserts the whole document is structurally equivalent to `expected`, a JSON `string` or, since v0.12.0, a `JsonElement` or `JsonNode`. Independent of property order and number form (`1` == `1.0`). The configure callback sets `IgnorePath` and `IgnoreArrayOrder`. |
 | `ContainsJson(expectedSubset)` / `ContainsJson(expectedSubset, configure)` over a JSON `string`, `JsonElement`, or `HttpResponseMessage` *(v0.6.0+)* | Asserts the document contains the expected subset (extra actual properties ignored); the failure lists every missing or mismatched path. Same options as `IsEquivalentJsonTo`; with the default options, an expected array matches the same-length prefix of the actual array in order. |
 | `GetJsonValue<T>(path)` / `GetJsonString(path)` / `GetJsonElement(path)` over a JSON `string` or `JsonElement` (and `...Async` on `HttpResponseMessage`) *(v0.6.0+)*; `TryGetJsonValue<T>` / `TryGetJsonElement` and `GetJsonElementWhere<T>` on `string` and `JsonElement` *(v0.11.0+)*; `GetJsonValues<T>(path)` *(v0.7.0+)* | Reads a typed value out at `path` and returns it (not an assertion), for driving later requests or cross-checks; `TryGet*` returns `false` when the path does not resolve or the value does not parse (a JSON `null` parses as no `T`; `TryGetJsonElement` returns it); `GetJsonElementWhere<T>` picks the first array element whose nested property equals a value; `GetJsonValues<T>` reads every value a `[*]` path expands to. Throws `JsonExtractionException` with path context when `Get` fails, and `ArgumentException` for a malformed path, before any navigation. |
 | `HasJsonResponse<T>(status, JsonTypeInfo<T>, T expected, ct)` on `HttpResponseMessage` | Asserts status + AOT-clean deserialization + equality under `object.Equals` in one chain (use a record whose members have value equality, or override `Equals` on `T`). |
@@ -109,6 +109,17 @@ await Assert.That(response).ContainsJson("""
 
 **Do not fold a volatile value into the expected subset.** `ContainsJson` asserts *equality* for every field you put in it - "subset" constrains which fields are checked, not how strictly they are compared. A duration reading, a server-generated identifier, or a status that legitimately varies gets pinned to whatever the response said the day the test was written, which asserts more than the contract does and fails on the first run that differs. Collapsing a block of per-property checks feels mechanical, so a volatile field is easy to sweep in with the stable ones, turning a presence check into an equality check. Keep those fields on their own presence or predicate assertion, or exclude them with `o => o.IgnorePath("...")`.
 
+## Analyzers
+
+Two rules for test code, each with a code fix (since v0.12.0). `JSONA001` is a warning, so a build that treats warnings as errors fails on it; `JSONA002` is information. Set another severity in `.editorconfig` (`dotnet_diagnostic.JSONA001.severity = suggestion`).
+
+| Rule | Severity | Reports | Code fix |
+|---|---|---|---|
+| `JSONA001` | Warning | `IsEqualTo` or `IsEquivalentTo` with parsed JSON on both sides: a `JsonElement`, `JsonDocument`, `JsonNode`, `JsonObject`, `JsonArray` or `JsonValue` | `IsEquivalentJsonTo(expected)` |
+| `JSONA002` | Info | `IsTrue()` on the result of `JsonNode.DeepEquals` or `JsonElement.DeepEquals` | `Assert.That(actual).IsEquivalentJsonTo(expected)` |
+
+`IsEquivalentJsonTo` compares the JSON content and shows the path of the first difference with both values. [What each rule reports, what it leaves alone, and the fix.](https://jsonassertions.dev/#analyzers)
+
 ## Namespaces
 
 The package places its own types in two namespaces, the same shape as the rest of the assertion family, and the source generator emits the fluent entry points into TUnit's:
@@ -120,7 +131,7 @@ The package places its own types in two namespaces, the same shape as the rest o
 | `IJsonContextAssertionSource` + the `AsJsonContext()` bridge (the AOT-context assertions) | `JsonAssertions.TUnit` | No (needs `using JsonAssertions.TUnit;` when chaining `.AsJsonContext()`) |
 | Source-generated assertion entry points | `TUnit.Assertions.Extensions` | Yes (TUnit auto-imports) |
 
-Only the source-generated entry points auto-import. The other three rows need **two** `using` directives between them (`using JsonAssertions;` covers both of its rows), which a single `GlobalUsings.cs` puts in front of every test file:
+Only the fluent assertion entry points auto-import. The other three rows need **two** `using` directives between them (`using JsonAssertions;` covers both of its rows), which a single `GlobalUsings.cs` puts in front of every test file:
 
 ```csharp
 global using JsonAssertions;       // core types + GetJsonValue<T>()
@@ -141,7 +152,7 @@ var orderId = await response.GetJsonValueAsync<int>("orderId", ct);
 
 ## Roadmap
 
-- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; `HasJsonProperties` and `GetJsonValues<T>` in 0.7.0; `HasJsonNumberAtLeast`, `HasJsonNumberGreaterThan` and `HasJsonValueParsableAs<T>(path, predicate)` in 0.9.0; the token without its name on the ProblemDetails assertions in 0.10.0. Further increments are demand-driven.
+- Semantic JSON equality already ships as `IsEquivalentJsonTo` (0.5.0); subset matching (`ContainsJson`) and typed extraction (`GetJsonValue<T>` / `GetJsonString` / `GetJsonElement`) in 0.6.0; `HasJsonProperties` and `GetJsonValues<T>` in 0.7.0; `HasJsonNumberAtLeast`, `HasJsonNumberGreaterThan` and `HasJsonValueParsableAs<T>(path, predicate)` in 0.9.0; the token without its name on the ProblemDetails assertions in 0.10.0; parsed JSON on both sides of `IsEquivalentJsonTo` and the first [analyzers](#analyzers) in 0.12.0. Further increments are demand-driven.
 
 ## Family
 

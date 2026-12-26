@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
@@ -122,6 +123,8 @@ public static class JsonPath
     /// <exception cref="ArgumentException"><paramref name="path"/> is malformed; see <see cref="Resolve"/>. The path is
     /// checked in full before any navigation. Also thrown when <paramref name="element"/> is <see langword="default"/>,
     /// which holds no JSON value.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The path has more segments, and <paramref name="element"/> as
+    /// many levels, than the stack of the thread allows.</exception>
     public static IReadOnlyList<JsonPathResolution> ResolveAll(JsonElement element, string path)
     {
         var segments = Parse(path);
@@ -146,6 +149,13 @@ public static class JsonPath
     /// <param name="path">The path to check.</param>
     /// <exception cref="ArgumentException"><paramref name="path"/> is malformed; see <see cref="Resolve"/>.</exception>
     internal static void Validate(string path) => _ = Parse(path);
+
+    /// <summary>Whether a path can have <paramref name="name"/> as a segment: it is not empty and has no <c>.</c> and no
+    /// <c>[</c>. In a joined path such as <c>a.b</c> the name <c>a.b</c> looks like the property <c>b</c> of <c>a</c>, so
+    /// what matches the paths of an option against a document asks this first.</summary>
+    /// <param name="name">The name of a property.</param>
+    /// <returns>Whether it can.</returns>
+    internal static bool IsSegment(string name) => name.Length > 0 && !name.AsSpan().ContainsAny('.', '[');
 
     /// <summary>Checks each of <paramref name="paths"/> against the grammar without navigating, for assertions that
     /// take several paths in a parameter named <c>paths</c>. An error names the element by its index, such as
@@ -239,6 +249,8 @@ public static class JsonPath
         StringBuilder prefix,
         List<JsonPathResolution> results)
     {
+        // Each segment of the path is a call; a stack overflow would end the test process.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (index == segments.Count)
         {
             results.Add(JsonPathResolution.Resolved(current, prefix.ToString()));

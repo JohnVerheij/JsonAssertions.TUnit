@@ -31,6 +31,9 @@ namespace JsonAssertions;
 /// </remarks>
 public static class JsonCanonicalizer
 {
+    /// <summary>The scrubbed paths for a property that no path can name.</summary>
+    private static readonly HashSet<string> NoPaths = new(StringComparer.Ordinal);
+
     /// <summary>Canonicalizes <paramref name="json"/> with no scrubbing: sorted keys, stable
     /// indentation, all values preserved.</summary>
     /// <param name="json">The JSON document text.</param>
@@ -118,7 +121,7 @@ public static class JsonCanonicalizer
         {
             writer.WritePropertyName(property.Name);
             var childPath = path.Length is 0 ? property.Name : string.Concat(path, ".", property.Name);
-            WriteCanonical(writer, property.Value, childPath, scrubPaths, scrubToken);
+            WriteCanonical(writer, property.Value, childPath, JsonPath.IsSegment(property.Name) ? scrubPaths : NoPaths, scrubToken);
         }
 
         writer.WriteEndObject();

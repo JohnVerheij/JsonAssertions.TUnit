@@ -11,11 +11,11 @@
     <IsPackable>true</IsPackable>
     <PackageId>JsonAssertions.TUnit</PackageId>
     <ProductName>JsonAssertions.TUnit</ProductName>
-    <Version>0.11.2</Version>
+    <Version>0.12.0</Version>
     <Authors>John Verheij</Authors>
     <Copyright>Copyright (c) 2026 John Verheij</Copyright>
-    <Description>TUnit-native JSON assertions for .NET tests. Fluent entry points (generated via TUnit's [GenerateAssertion]) assert paths, values, and shapes against a JSON string, a System.Text.Json JsonElement, or an HttpResponseMessage body, and a failure says where the path stopped. Paths take zero-based indices (items[0].id), the [*] wildcard, and the JSONPath root reference ($); one assertion can check several paths. Also ships whole-document equivalence and subset matching with ignored paths and unordered arrays, typed extraction of one value or every value of a list, RFC 7807 ProblemDetails and ValidationProblemDetails assertions, and source-generated JsonSerializerContext checks (HasJsonTypeInfoFor, RoundtripsCleanlyVia). AOT-compatible, trimmable, no runtime reflection.</Description>
-    <PackageTags>tunit;assertions;testing;json;dotnet;aot</PackageTags>
+    <Description>TUnit-native JSON assertions for .NET tests. Fluent entry points (generated via TUnit's [GenerateAssertion]) assert paths, values, and shapes against a JSON string, a System.Text.Json JsonElement, or an HttpResponseMessage body, and a failure says where the path stopped. Paths take zero-based indices (items[0].id), the [*] wildcard, and the JSONPath root reference ($); one assertion can check several paths. Also ships whole-document equivalence (JsonNode and JsonElement on both sides too) and subset matching with ignored paths and unordered arrays, typed extraction of one value or every value of a list, RFC 7807 ProblemDetails and ValidationProblemDetails assertions, source-generated JsonSerializerContext checks (HasJsonTypeInfoFor, RoundtripsCleanlyVia), and analyzers with code fixes for comparisons of parsed JSON. AOT-compatible, trimmable, no runtime reflection.</Description>
+    <PackageTags>tunit;assertions;testing;json;analyzers;dotnet;aot</PackageTags>
     <PackageProjectUrl>https://jsonassertions.dev</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -38,7 +38,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.11.1</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.11.2</PackageValidationBaselineVersion>
     <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
     <EnableStrictModeForBaselineValidation>true</EnableStrictModeForBaselineValidation>
     <ApiCompatGenerateSuppressionFile>true</ApiCompatGenerateSuppressionFile>
@@ -73,6 +73,25 @@
          so reflection-using helpers stay usable in tests. -->
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../BannedSymbols.txt" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The analyzers and their code fixes ship in this package under analyzers/dotnet/cs, where the compiler and the IDE
+         of every consuming project load them. The family's package analyzer rejects a project reference to a Roslyn
+         component (dpfa Proj1300), so pack takes the built files by path; the target below builds them first. -->
+    <None Include="../JsonAssertions.Analyzers/bin/$(Configuration)/netstandard2.0/JsonAssertions.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="../JsonAssertions.CodeFixes/bin/$(Configuration)/netstandard2.0/JsonAssertions.CodeFixes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
+  <!-- A pack that builds (dotnet pack without no-build, a solution-level pack too) restores and builds the analyzers and
+       the code fixes before it collects the package files, so the DLLs it packs are current and present on a clean tree.
+       The restore comes first, in an evaluation of its own (the session property is what restore itself sets): a pack of
+       this project alone restores only this project, as they are not project references. Building the code fixes builds
+       the analyzers they reference. A no-build pack, as in CI after the solution build, takes the built files. The
+       global properties of this project pass on, so a solution build reuses its own build of them. -->
+  <Target Name="BuildJsonAnalyzers" BeforeTargets="GenerateNuspec" Condition="'$(NoBuild)' != 'true'">
+    <MSBuild Projects="../JsonAssertions.CodeFixes/JsonAssertions.CodeFixes.csproj" Targets="Restore" Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="../JsonAssertions.CodeFixes/JsonAssertions.CodeFixes.csproj" Targets="Build" />
+  </Target>
 
   <ItemGroup>
     <!-- Use the per-package short README for the nuget.org page. The root README.md is the

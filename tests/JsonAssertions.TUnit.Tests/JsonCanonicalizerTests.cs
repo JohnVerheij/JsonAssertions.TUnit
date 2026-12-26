@@ -83,6 +83,21 @@ internal sealed class JsonCanonicalizerTests
         await Assert.That(result).DoesNotContain("\"v\"");
     }
 
+    /// <summary>A property whose name has a dot is not the one that a scrubbed path leads to, and neither is what it
+    /// holds.</summary>
+    /// <param name="ct">The test's token.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    public async Task Canonicalize_ScrubPath_LeavesAPropertyWithThatName(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var result = JsonCanonicalizer.Canonicalize(
+            """{"user":{"name":"Alice","id":{"n":1}},"user.name":"Bob","user.id":{"n":2}}""",
+            static options => options.ScrubPath("user.name").ScrubPath("user.id.n"));
+
+        await Assert.That(result).IsEqualTo("{\n  \"user\": {\n    \"id\": {\n      \"n\": \"<scrubbed>\"\n    },\n    \"name\": \"<scrubbed>\"\n  },\n  \"user.id\": {\n    \"n\": 2\n  },\n  \"user.name\": \"Bob\"\n}");
+    }
+
     [Test]
     public async Task Canonicalize_ScrubPathThatDoesNotResolve_IsNoOp(CancellationToken ct)
     {

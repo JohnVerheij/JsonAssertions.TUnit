@@ -167,4 +167,23 @@ internal sealed class ConsumerSurfaceSmokeTests
         await Assert.That(problem).MatchesValidationProblemDetails(409, errors, ct);
         await Assert.That(problem).MatchesValidationProblemDetails(409, errors, "Out of stock", ct);
     }
+
+    /// <summary>
+    /// Pins that the 0.12.0 forms of <c>IsEquivalentJsonTo</c> resolve cleanly for an external consumer, although
+    /// <c>Assert.That</c> takes a <c>JsonObject</c> and a <c>JsonArray</c> as a list: on a node, an object, an array and an
+    /// element, with parsed JSON and with text as the expected document.
+    /// </summary>
+    [Test]
+    public async Task ParsedJsonEquivalenceResolvesAndPassesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var node = System.Text.Json.Nodes.JsonNode.Parse(SampleJson)!;
+        using var document = JsonDocument.Parse(SampleJson);
+
+        await Assert.That(node).IsEquivalentJsonTo(document.RootElement);
+        await Assert.That(node.AsObject()).IsEquivalentJsonTo(SampleJson);
+        await Assert.That(node["items"]!.AsArray()).IsEquivalentJsonTo("[3,2,1]", static options => options.IgnoreArrayOrder());
+        await Assert.That(document.RootElement).IsEquivalentJsonTo(node);
+        await Assert.That(SampleJson).IsEquivalentJsonTo(node);
+    }
 }

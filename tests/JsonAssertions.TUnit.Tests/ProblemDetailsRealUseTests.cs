@@ -165,14 +165,17 @@ internal sealed class ProblemDetailsRealUseTests : IDisposable
     {
         using var problem = await Client.GetAsync(new Uri("/slow", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, ct);
         using var validation = await Client.GetAsync(new Uri("/slow", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, ct);
-        using var bound = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        bound.CancelAfter(TimeSpan.FromMilliseconds(200));
+        using var problemBound = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var validationBound = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await RealUseTestSupport.CancelWhileReadingAsync(problem, problemBound, ct);
+        await RealUseTestSupport.CancelWhileReadingAsync(validation, validationBound, ct);
 
-        var ex = await Assert.That(async () => await Assert.That(problem).MatchesProblemDetails(400, bound.Token))
+        var fromProblem = await Assert.That(async () => await Assert.That(problem).MatchesProblemDetails(400, problemBound.Token))
             .Throws<OperationCanceledException>();
-        await Assert.That(async () => await Assert.That(validation).MatchesValidationProblemDetails(400, Errors, bound.Token))
+        var fromValidation = await Assert.That(async () => await Assert.That(validation).MatchesValidationProblemDetails(400, Errors, validationBound.Token))
             .Throws<OperationCanceledException>();
 
-        await Assert.That(ex!.Message).Contains("response body");
+        await Assert.That(fromProblem!.Message).Contains("response body");
+        await Assert.That(fromValidation!.Message).Contains("response body");
     }
 }

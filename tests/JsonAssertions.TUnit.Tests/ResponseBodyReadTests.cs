@@ -59,13 +59,13 @@ internal sealed class ResponseBodyReadTests
     public async Task ReadCanceledByTheToken_SaysWhichReadAndCarriesTheToken(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var assertionBound = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-        using var assertionResponse = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream()) };
-        using var extractionResponse = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream()) };
+        using var assertionBound = new CancellationTokenSource();
+        using var extractionBound = new CancellationTokenSource();
+        using var assertionResponse = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new CanceledWhileReadingStream(assertionBound)) };
+        using var extractionResponse = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new CanceledWhileReadingStream(extractionBound)) };
 
         var assertion = await Assert.That(async () => await Assert.That(assertionResponse).HasJsonProperty("user", assertionBound.Token))
             .Throws<OperationCanceledException>();
-        using var extractionBound = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         var extraction = await Assert.That(async () => await extractionResponse.GetJsonStringAsync("user", extractionBound.Token))
             .Throws<OperationCanceledException>();
 

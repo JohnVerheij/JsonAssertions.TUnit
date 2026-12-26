@@ -59,6 +59,10 @@ public static class JsonFailureMessage
     /// <em>Internal: bound to the element assertions and the extraction methods.</em></summary>
     internal const string DefaultElement = "the JsonElement is default: it holds no JSON value";
 
+    /// <summary>The failure for an expected <see cref="JsonElement"/> that is <see langword="default"/>.
+    /// <em>Internal: bound to the equivalence assertions.</em></summary>
+    internal const string ExpectedDefaultElement = "the expected JsonElement is default: it holds no JSON value";
+
     /// <summary>Renders the failure for a JSON <see cref="string"/> overload whose input could
     /// not be parsed at all. A malformed response body is a legitimate runtime scenario, so it
     /// is surfaced as an explained assertion failure rather than an escaping

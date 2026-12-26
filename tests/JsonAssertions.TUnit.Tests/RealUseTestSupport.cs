@@ -110,8 +110,24 @@ internal static class RealUseTestSupport
         }
     }
 
-    /// <summary>A stream whose asynchronous read completes only when its token is canceled.</summary>
-    internal sealed class NeverEndingStream : Stream
+    /// <summary>Puts a stream between a response and its body that cancels <paramref name="source"/> once a read waits for
+    /// the network.</summary>
+    /// <param name="response">The response.</param>
+    /// <param name="source">The source to cancel.</param>
+    /// <param name="cancellationToken">The test's token.</param>
+    /// <returns>A task that completes when the response has the new body.</returns>
+    internal static async Task CancelWhileReadingAsync(HttpResponseMessage response, CancellationTokenSource source, CancellationToken cancellationToken)
+    {
+        var content = new StreamContent(new CanceledWhileReadingStream(source, await response.Content.ReadAsStreamAsync(cancellationToken)));
+        content.Headers.ContentType = response.Content.Headers.ContentType;
+        response.Content = content;
+    }
+
+    /// <summary>A stream that cancels a source once an asynchronous read waits for more bytes, so the token always ends a
+    /// read that has begun.</summary>
+    /// <param name="source">The source to cancel.</param>
+    /// <param name="body">The bytes to read, or <see langword="null"/> for a body of which nothing arrives.</param>
+    internal sealed class CanceledWhileReadingStream(CancellationTokenSource source, Stream? body = null) : Stream
     {
         /// <inheritdoc/>
         public override bool CanRead => true;
@@ -143,8 +159,13 @@ internal static class RealUseTestSupport
         /// <inheritdoc/>
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
-            return 0;
+            var read = body is null ? NothingAsync(cancellationToken) : body.ReadAsync(buffer, cancellationToken).AsTask();
+            if (!read.IsCompleted)
+            {
+                await source.CancelAsync();
+            }
+
+            return await read;
         }
 
         /// <inheritdoc/>
@@ -159,5 +180,22 @@ internal static class RealUseTestSupport
 
         /// <inheritdoc/>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                body?.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private static async Task<int> NothingAsync(CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
     }
 }
